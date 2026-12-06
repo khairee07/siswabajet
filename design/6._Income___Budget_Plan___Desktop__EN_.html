@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SiswaBajet — Income &amp; Budget Plan</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-primary-fixed": "#00201d",
+            "on-primary-fixed-variant": "#005049",
+            "on-tertiary-fixed": "#370e00",
+            "on-secondary-fixed": "#2a1700",
+            "on-background": "#0b1c30",
+            "surface-dim": "#cbdbf5",
+            "surface-container-lowest": "#ffffff",
+            "surface-container-low": "#eff4ff",
+            "surface-container-high": "#dce9ff",
+            "surface-bright": "#f8f9ff",
+            "surface-container": "#e5eeff",
+            "surface-variant": "#d3e4fe",
+            "on-surface": "#0b1c30",
+            "on-secondary": "#ffffff",
+            "secondary-fixed": "#ffddb8",
+            "inverse-primary": "#6bd8cb",
+            "on-surface-variant": "#3d4947",
+            "primary-container": "#008378",
+            "outline": "#6d7a77",
+            "error-container": "#ffdad6",
+            "surface": "#f8f9ff",
+            "tertiary-fixed": "#ffdbce",
+            "surface-container-highest": "#d3e4fe",
+            "outline-variant": "#bcc9c6",
+            "on-primary-container": "#f4fffc",
+            "primary": "#00685f",
+            "primary-fixed-dim": "#6bd8cb",
+            "on-tertiary": "#ffffff",
+            "tertiary-fixed-dim": "#ffb59a",
+            "inverse-on-surface": "#eaf1ff",
+            "on-error": "#ffffff",
+            "surface-tint": "#006a61",
+            "tertiary": "#924628",
+            "secondary-container": "#fea619",
+            "on-error-container": "#93000a",
+            "on-primary": "#ffffff",
+            "danger": "#E11D48",
+            "secondary": "#855300",
+            "on-tertiary-fixed-variant": "#773215",
+            "success": "#059669",
+            "inverse-surface": "#213145",
+            "warning": "#D97706",
+            "secondary-fixed-dim": "#ffb95f",
+            "background": "#f8f9ff",
+            "error": "#ba1a1a",
+            "on-secondary-fixed-variant": "#653e00",
+            "tertiary-container": "#b05e3d",
+            "on-secondary-container": "#684000",
+            "primary-fixed": "#89f5e7",
+            "on-tertiary-container": "#fffbff"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1.5rem",
+            "space-sm": "0.5rem",
+            "space-xl": "2rem",
+            "margin": "1rem",
+            "space-md": "1rem"
+          },
+          "fontFamily": {
+            "display-lg-mobile": ["Plus Jakarta Sans"],
+            "body-sm": ["Plus Jakarta Sans"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "body-md": ["Plus Jakarta Sans"],
+            "body-lg": ["Plus Jakarta Sans"],
+            "label-lg": ["Plus Jakarta Sans"],
+            "headline-sm": ["Plus Jakarta Sans"],
+            "label-md": ["Plus Jakarta Sans"],
+            "display-lg": ["Plus Jakarta Sans"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "label-sm": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "display-lg-mobile": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-md": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "600" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "display-lg": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.65);
+      box-shadow: 0 8px 24px -4px rgba(15, 23, 42, 0.06);
+    }
+    .glass-sidebar {
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-right: 1px solid rgba(188, 201, 198, 0.35);
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-surface-bright via-surface-container-low to-surface-container text-on-surface min-h-screen flex">
+<!-- Persistent Left Sidebar (Desktop >= 1024px) -->
+<aside class="hidden lg:flex flex-col justify-between w-[240px] shrink-0 glass-sidebar sticky top-0 h-screen p-space-md z-30">
+<div class="flex flex-col gap-space-lg">
+<!-- Brand Anchor -->
+<div class="flex items-center gap-space-sm px-space-sm py-space-xs">
+<div class="w-9 h-9 rounded-xl bg-primary flex items-center justify-center text-on-primary shadow-sm">
+<span class="material-symbols-outlined text-[20px]">account_balance_wallet</span>
+</div>
+<span class="font-headline-md text-headline-md font-extrabold tracking-tight text-primary">SiswaBajet</span>
+</div>
+<!-- Navigation Links -->
+<nav aria-label="Main Navigation" class="flex flex-col gap-space-xs">
+<a class="flex items-center gap-space-sm px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container/60 transition-all duration-200 min-h-[44px]" href="#">
+<span class="material-symbols-outlined text-[20px]">home</span>
+<span class="font-label-lg text-label-lg">Dashboard</span>
+</a>
+<a class="flex items-center gap-space-sm px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container/60 transition-all duration-200 min-h-[44px]" href="#">
+<span class="material-symbols-outlined text-[20px]">receipt_long</span>
+<span class="font-label-lg text-label-lg">Expenses</span>
+</a>
+<a class="flex items-center gap-space-sm px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container/60 transition-all duration-200 min-h-[44px]" href="#">
+<span class="material-symbols-outlined text-[20px]">group</span>
+<span class="font-label-lg text-label-lg">Groups</span>
+</a>
+<a class="flex items-center gap-space-sm px-space-md py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container/60 transition-all duration-200 min-h-[44px]" href="#">
+<span class="material-symbols-outlined text-[20px]">insights</span>
+<span class="font-label-lg text-label-lg">Insights</span>
+</a>
+<!-- Active: Profile -->
+<a aria-current="page" class="flex items-center gap-space-sm px-space-md py-space-sm rounded-xl bg-primary-container text-on-primary-container shadow-sm transition-all duration-200 min-h-[44px]" href="#">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">person</span>
+<span class="font-label-lg text-label-lg">Profile</span>
+</a>
+</nav>
+</div>
+<!-- User Card -->
+<div class="glass-card rounded-2xl p-space-sm flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center font-label-lg text-label-lg shrink-0">
+        AZ
+      </div>
+<div class="min-w-0">
+<p class="font-label-lg text-label-lg text-on-surface truncate">Aiman Zulkifli</p>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate">UiTM Shah Alam</p>
+</div>
+</div>
+</aside>
+<!-- Main Content Wrapper -->
+<div class="flex-1 flex flex-col min-w-0">
+<!-- TopAppBar (No border-b per Shell Border Ban) -->
+<header class="sticky top-0 z-40 flex justify-between items-center w-full px-space-lg py-space-sm bg-surface/80 backdrop-blur-md shadow-sm">
+<!-- Breadcrumb -->
+<div class="flex items-center gap-space-xs">
+<a class="font-label-md text-label-md text-on-surface-variant hover:text-primary transition-colors" href="#">Profile</a>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">chevron_right</span>
+<span class="font-label-lg text-label-lg text-on-surface">Income &amp; Budget</span>
+</div>
+<!-- BM | EN Language Toggle -->
+<div aria-label="Language switcher" class="flex items-center bg-surface-container-low/80 p-1 rounded-full border border-outline-variant/40" role="group">
+<button class="px-3 py-1 rounded-full font-label-md text-label-md text-on-surface-variant hover:text-on-surface transition-all duration-150 min-h-[32px]" id="btn-bm" onclick="setLang('BM')" type="button">
+          BM
+        </button>
+<button class="px-3 py-1 rounded-full font-label-md text-label-md bg-primary text-on-primary shadow-sm transition-all duration-150 min-h-[32px]" id="btn-en" onclick="setLang('EN')" type="button">
+          EN
+        </button>
+</div>
+</header>
+<!-- Main Canvas -->
+<main class="flex-1 p-space-lg max-w-6xl w-full mx-auto flex flex-col gap-space-lg">
+<!-- Page Header -->
+<div class="flex flex-wrap items-center justify-between gap-space-md">
+<div class="flex items-center gap-space-md flex-wrap">
+<h1 class="font-headline-lg text-headline-lg text-on-surface">Income &amp; Budget</h1>
+<span class="inline-flex items-center gap-1.5 px-space-md py-space-xs rounded-full bg-surface-container-lowest/80 border border-outline-variant/40 font-label-md text-label-md text-on-surface-variant shadow-sm">
+<span class="material-symbols-outlined text-[16px] text-primary">calendar_today</span>
+            Payday Cycle · 1st of month
+          </span>
+</div>
+</div>
+<!-- Full-Width Monthly Net Free-to-Spend Banner -->
+<section class="glass-card rounded-2xl p-space-lg relative overflow-hidden">
+<div class="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-primary-fixed/30 blur-2xl pointer-events-none"></div>
+<div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center gap-space-sm">
+<span class="font-label-lg text-label-lg text-on-surface-variant">Monthly Net Free-to-Spend</span>
+<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-success/15 text-success font-label-md text-label-md">
+<span class="material-symbols-outlined text-[15px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+                On Track
+              </span>
+</div>
+<div class="font-display-lg text-display-lg text-primary tabular-nums">
+              RM 400.00
+            </div>
+</div>
+<!-- Formula Breakdown -->
+<div class="flex flex-wrap items-center gap-space-sm bg-surface-container-low/70 px-space-md py-space-sm rounded-xl border border-outline-variant/30">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Income</span>
+<span class="font-label-lg text-label-lg text-on-surface tabular-nums">RM 1,000.00</span>
+</div>
+<span class="font-headline-sm text-headline-sm text-on-surface-variant px-1">−</span>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Commitments</span>
+<span class="font-label-lg text-label-lg text-on-surface tabular-nums">RM 500.00</span>
+</div>
+<span class="font-headline-sm text-headline-sm text-on-surface-variant px-1">−</span>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Savings</span>
+<span class="font-label-lg text-label-lg text-on-surface tabular-nums">RM 100.00</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Two-Column Layout -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-space-lg items-start">
+<!-- Left Column: Income Sources Card -->
+<section class="glass-card rounded-2xl p-space-lg flex flex-col gap-space-md">
+<div class="flex items-center justify-between gap-space-sm">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Income Sources</h2>
+<p class="font-body-md text-body-md text-on-surface-variant tabular-nums">Total RM 1,000.00/month</p>
+</div>
+<button class="inline-flex items-center gap-1 px-space-md py-space-sm rounded-xl bg-primary text-on-primary font-label-lg text-label-lg hover:bg-primary-container active:scale-95 transition-all duration-200 min-h-[44px] shadow-sm" type="button">
+<span class="material-symbols-outlined text-[18px]">add</span>
+              Add
+            </button>
+</div>
+<div class="flex flex-col gap-space-sm">
+<!-- Income Item 1: PTPTN -->
+<div class="p-space-md rounded-xl bg-surface-container-lowest/75 border border-outline-variant/30 flex flex-col gap-space-xs">
+<div class="flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-xl bg-primary-fixed/60 text-on-primary-fixed-variant flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">school</span>
+</div>
+<span class="font-label-lg text-label-lg text-on-surface">PTPTN Living Allowance</span>
+</div>
+<span class="font-label-lg text-label-lg text-on-surface tabular-nums">RM 600.00</span>
+</div>
+<div class="pl-12">
+<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container-low text-on-primary-fixed-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">autorenew</span>
+                  RM 2,400 / semester · Smoothed 4 mo = RM 600/mo
+                </span>
+</div>
+</div>
+<!-- Income Item 2: Family Allowance -->
+<div class="p-space-md rounded-xl bg-surface-container-lowest/75 border border-outline-variant/30 flex items-center justify-between gap-space-sm min-h-[64px]">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-xl bg-secondary-fixed/70 text-on-secondary-fixed-variant flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">family_restroom</span>
+</div>
+<span class="font-label-lg text-label-lg text-on-surface">Family Allowance</span>
+</div>
+<span class="font-label-lg text-label-lg text-on-surface tabular-nums">RM 400.00</span>
+</div>
+</div>
+</section>
+<!-- Right Column: Fixed Commitments + Savings Goal -->
+<div class="flex flex-col gap-space-lg">
+<!-- Fixed Commitments Card -->
+<section class="glass-card rounded-2xl p-space-lg flex flex-col gap-space-md">
+<div class="flex items-center justify-between gap-space-sm">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Fixed Commitments</h2>
+<p class="font-body-md text-body-md text-on-surface-variant tabular-nums">Total RM 500.00/month</p>
+</div>
+<button aria-label="Edit Fixed Commitments" class="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-surface-container-lowest/80 border border-outline-variant/40 text-primary hover:bg-surface-container/60 active:scale-95 transition-all duration-200" type="button">
+<span class="material-symbols-outlined text-[20px]">edit</span>
+</button>
+</div>
+<div class="flex flex-col gap-space-sm">
+<!-- Commitment 1 -->
+<div class="p-space-sm px-space-md rounded-xl bg-surface-container-lowest/75 border border-outline-variant/30 flex items-center justify-between gap-space-sm min-h-[52px]">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[20px] text-primary">home_work</span>
+<span class="font-body-md text-body-md text-on-surface font-medium">House Rent Seksyen 7</span>
+</div>
+<span class="font-label-lg text-label-lg text-on-surface tabular-nums">RM 350.00</span>
+</div>
+<!-- Commitment 2 -->
+<div class="p-space-sm px-space-md rounded-xl bg-surface-container-lowest/75 border border-outline-variant/30 flex items-center justify-between gap-space-sm min-h-[52px]">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[20px] text-warning">bolt</span>
+<span class="font-body-md text-body-md text-on-surface font-medium">TNB &amp; Air Selangor</span>
+</div>
+<span class="font-label-lg text-label-lg text-on-surface tabular-nums">RM 60.00</span>
+</div>
+<!-- Commitment 3 -->
+<div class="p-space-sm px-space-md rounded-xl bg-surface-container-lowest/75 border border-outline-variant/30 flex items-center justify-between gap-space-sm min-h-[52px]">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[20px] text-primary">wifi</span>
+<span class="font-body-md text-body-md text-on-surface font-medium">Unifi &amp; Mobile</span>
+</div>
+<span class="font-label-lg text-label-lg text-on-surface tabular-nums">RM 90.00</span>
+</div>
+</div>
+</section>
+<!-- Savings Goal Card -->
+<section class="glass-card rounded-2xl p-space-lg flex flex-col gap-space-md">
+<div class="flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-xl bg-success/15 text-success flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">savings</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Savings Goal</h2>
+<p class="font-body-md text-body-md text-on-surface-variant tabular-nums">RM 100.00/month</p>
+</div>
+</div>
+<span class="px-2.5 py-1 rounded-full bg-success/15 text-success font-label-md text-label-md tabular-nums">75%</span>
+</div>
+<div class="flex flex-col gap-space-xs">
+<div class="w-full h-3 rounded-full bg-surface-container-high overflow-hidden">
+<div class="h-full rounded-full bg-primary transition-all duration-500" style="width: 75%;"></div>
+</div>
+<div class="flex items-center justify-between font-label-md text-label-md text-on-surface-variant tabular-nums">
+<span>Saved this month</span>
+<span class="text-on-surface">RM 75.00 / RM 100.00</span>
+</div>
+</div>
+</section>
+</div>
+</div>
+</main>
+</div>
+<script>
+    function setLang(lang) {
+      const btnBm = document.getElementById('btn-bm');
+      const btnEn = document.getElementById('btn-en');
+      if (lang === 'BM') {
+        btnBm.classList.add('bg-primary', 'text-on-primary', 'shadow-sm');
+        btnBm.classList.remove('text-on-surface-variant');
+        btnEn.classList.remove('bg-primary', 'text-on-primary', 'shadow-sm');
+        btnEn.classList.add('text-on-surface-variant');
+      } else {
+        btnEn.classList.add('bg-primary', 'text-on-primary', 'shadow-sm');
+        btnEn.classList.remove('text-on-surface-variant');
+        btnBm.classList.remove('bg-primary', 'text-on-primary', 'shadow-sm');
+        btnBm.classList.add('text-on-surface-variant');
+      }
+    }
+  </script>
+</body></html>

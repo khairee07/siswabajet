@@ -1,0 +1,6 @@
+{
+  "name": "SiswaBajet",
+  "description": "Calm Malaysian campus budgeting, daily safe-to-spend tracking, housemate split-bill math, and AI spending insights.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

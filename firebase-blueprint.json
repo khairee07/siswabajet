@@ -1,0 +1,556 @@
+{
+  "entities": {
+    "UserBudgetProfile": {
+      "title": "UserBudgetProfile",
+      "description": "Student user's budget configuration and display profile (non-PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "firstName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "campus": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "lang": {
+          "type": "string",
+          "enum": ["en", "bm"]
+        },
+        "paydayDay": {
+          "type": "integer"
+        },
+        "savingsGoal": {
+          "type": "number"
+        },
+        "savedThisMonth": {
+          "type": "number"
+        },
+        "seeded": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "firstName",
+        "campus",
+        "lang",
+        "paydayDay",
+        "savingsGoal",
+        "savedThisMonth",
+        "seeded",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document for the authenticated student.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "email", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "A personal campus expense logged by the student.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "amount": {
+          "type": "number"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Food & Drink", "Groceries", "Transport", "Utilities"]
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["DuitNow QR", "TNG eWallet", "Cash", "Debit Card"]
+        },
+        "dateLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "isToday": {
+          "type": "boolean"
+        },
+        "isOneOff": {
+          "type": "boolean"
+        },
+        "groupTag": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "description",
+        "amount",
+        "category",
+        "paymentMethod",
+        "dateLabel",
+        "isToday",
+        "isOneOff",
+        "groupTag",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "IncomeSource": {
+      "title": "IncomeSource",
+      "description": "Monthly or semester-smoothed income source (e.g., PTPTN, family allowance).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "monthlyAmount": {
+          "type": "number"
+        },
+        "icon": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "isSemesterSmoothed": {
+          "type": "boolean"
+        },
+        "semesterTotal": {
+          "type": "number"
+        },
+        "semesterMonths": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "monthlyAmount",
+        "icon",
+        "isSemesterSmoothed",
+        "semesterTotal",
+        "semesterMonths",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FixedCommitment": {
+      "title": "FixedCommitment",
+      "description": "Recurring monthly commitment such as rent, utilities, or Unifi.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "amount": {
+          "type": "number"
+        },
+        "icon": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "iconColorClass": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "amount",
+        "icon",
+        "iconColorClass",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SplitGroup": {
+      "title": "SplitGroup",
+      "description": "A housemate or study split-bill group.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "monthlyPool": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "location", "monthlyPool", "createdAt", "updatedAt"]
+    },
+    "GroupMember": {
+      "title": "GroupMember",
+      "description": "Housemate member inside a split-bill group.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "initials": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "avatarClass": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "groupId",
+        "name",
+        "initials",
+        "phone",
+        "avatarClass",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GroupSettlement": {
+      "title": "GroupSettlement",
+      "description": "A split-bill settlement ledger entry linked to a group.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromMemberId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "fromName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "fromInitials": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8
+        },
+        "toMemberId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "toName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "toInitials": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "amount": {
+          "type": "number"
+        },
+        "duitNowPhone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "status": {
+          "type": "string",
+          "enum": ["action_needed", "pending_confirmation", "settled"]
+        },
+        "paidVia": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "updatedLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "groupId",
+        "fromMemberId",
+        "fromName",
+        "fromInitials",
+        "toMemberId",
+        "toName",
+        "toInitials",
+        "description",
+        "amount",
+        "duitNowPhone",
+        "status",
+        "paidVia",
+        "updatedLabel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AiInsightTip": {
+      "title": "AiInsightTip",
+      "description": "Saved campus insight tip card.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "icon": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "badge": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "badgeTone": {
+          "type": "string",
+          "enum": ["success", "warning", "primary"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "order": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "icon",
+        "badge",
+        "badgeTone",
+        "title",
+        "description",
+        "order",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserBudgetProfile" },
+      "description": "Authenticated student budget configuration and display profile."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII document storing the student's verified email."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Student's personal expenses ledger."
+    },
+    "/users/{userId}/incomeSources/{incomeId}": {
+      "schema": { "$ref": "#/entities/IncomeSource" },
+      "description": "Student's income sources including semester-smoothed allowances."
+    },
+    "/users/{userId}/commitments/{commitmentId}": {
+      "schema": { "$ref": "#/entities/FixedCommitment" },
+      "description": "Student's monthly fixed commitments."
+    },
+    "/users/{userId}/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/SplitGroup" },
+      "description": "Student's split-bill groups."
+    },
+    "/users/{userId}/groups/{groupId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/GroupMember" },
+      "description": "Housemate members belonging to a split-bill group."
+    },
+    "/users/{userId}/settlements/{settlementId}": {
+      "schema": { "$ref": "#/entities/GroupSettlement" },
+      "description": "Group bill settlements and payment statuses."
+    },
+    "/users/{userId}/aiInsights/{insightId}": {
+      "schema": { "$ref": "#/entities/AiInsightTip" },
+      "description": "Personalized AI campus insight cards."
+    }
+  }
+}

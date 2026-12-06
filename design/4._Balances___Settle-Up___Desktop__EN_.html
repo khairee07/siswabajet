@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SiswaBajet — Balances · Seksyen 7 House</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-primary-fixed": "#00201d",
+            "on-primary-fixed-variant": "#005049",
+            "on-tertiary-fixed": "#370e00",
+            "on-secondary-fixed": "#2a1700",
+            "on-background": "#0b1c30",
+            "surface-dim": "#cbdbf5",
+            "surface-container-lowest": "#ffffff",
+            "surface-container-low": "#eff4ff",
+            "surface-container-high": "#dce9ff",
+            "surface-bright": "#f8f9ff",
+            "surface-container": "#e5eeff",
+            "surface-variant": "#d3e4fe",
+            "on-surface": "#0b1c30",
+            "on-secondary": "#ffffff",
+            "secondary-fixed": "#ffddb8",
+            "inverse-primary": "#6bd8cb",
+            "on-surface-variant": "#3d4947",
+            "primary-container": "#008378",
+            "outline": "#6d7a77",
+            "error-container": "#ffdad6",
+            "surface": "#f8f9ff",
+            "tertiary-fixed": "#ffdbce",
+            "surface-container-highest": "#d3e4fe",
+            "outline-variant": "#bcc9c6",
+            "on-primary-container": "#f4fffc",
+            "primary": "#00685f",
+            "primary-fixed-dim": "#6bd8cb",
+            "on-tertiary": "#ffffff",
+            "tertiary-fixed-dim": "#ffb59a",
+            "inverse-on-surface": "#eaf1ff",
+            "on-error": "#ffffff",
+            "surface-tint": "#006a61",
+            "tertiary": "#924628",
+            "secondary-container": "#fea619",
+            "on-error-container": "#93000a",
+            "on-primary": "#ffffff",
+            "danger": "#E11D48",
+            "secondary": "#855300",
+            "on-tertiary-fixed-variant": "#773215",
+            "success": "#059669",
+            "inverse-surface": "#213145",
+            "warning": "#D97706",
+            "secondary-fixed-dim": "#ffb95f",
+            "background": "#f8f9ff",
+            "error": "#ba1a1a",
+            "on-secondary-fixed-variant": "#653e00",
+            "tertiary-container": "#b05e3d",
+            "on-secondary-container": "#684000",
+            "primary-fixed": "#89f5e7",
+            "on-tertiary-container": "#fffbff"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1.5rem",
+            "space-sm": "0.5rem",
+            "space-xl": "2rem",
+            "margin": "1rem",
+            "space-md": "1rem"
+          },
+          "fontFamily": {
+            "display-lg-mobile": ["Plus Jakarta Sans"],
+            "body-sm": ["Plus Jakarta Sans"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "body-md": ["Plus Jakarta Sans"],
+            "body-lg": ["Plus Jakarta Sans"],
+            "label-lg": ["Plus Jakarta Sans"],
+            "headline-sm": ["Plus Jakarta Sans"],
+            "label-md": ["Plus Jakarta Sans"],
+            "display-lg": ["Plus Jakarta Sans"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "label-sm": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "display-lg-mobile": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-md": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "600" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "display-lg": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      box-shadow: 0 8px 24px -4px rgba(15, 23, 42, 0.06);
+    }
+    .glass-sidebar {
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-right: 1px solid rgba(255, 255, 255, 0.5);
+      box-shadow: 4px 0 24px -4px rgba(15, 23, 42, 0.04);
+    }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-surface via-surface-container-low to-surface-container-high text-on-surface min-h-screen antialiased selection:bg-primary-fixed selection:text-on-primary-fixed">
+<div class="flex min-h-screen">
+<!-- Persistent Left Sidebar (Desktop) -->
+<aside class="hidden md:flex flex-col justify-between w-[240px] shrink-0 glass-sidebar sticky top-0 h-screen p-space-md z-40">
+<div class="flex flex-col gap-space-lg">
+<!-- Brand Anchor -->
+<div class="flex items-center gap-space-sm px-space-sm py-space-xs">
+<div class="w-10 h-10 rounded-xl bg-primary text-on-primary flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-[22px]" data-icon="account_balance_wallet">account_balance_wallet</span>
+</div>
+<span class="font-headline-md text-headline-md font-extrabold tracking-tight text-primary">SiswaBajet</span>
+</div>
+<!-- Navigation Links -->
+<nav aria-label="Main Navigation" class="flex flex-col gap-space-xs">
+<a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container/60 transition-all duration-200 min-h-[44px]" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="home">home</span>
+<span class="font-label-lg text-label-lg" data-i18n="nav_dashboard">Dashboard</span>
+</a>
+<a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container/60 transition-all duration-200 min-h-[44px]" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="receipt_long">receipt_long</span>
+<span class="font-label-lg text-label-lg" data-i18n="nav_expenses">Expenses</span>
+</a>
+<a aria-current="page" class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-xl bg-primary-container text-on-primary-container shadow-sm transition-all duration-200 min-h-[44px]" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="group" style="font-variation-settings: 'FILL' 1;">group</span>
+<span class="font-label-lg text-label-lg" data-i18n="nav_groups">Groups</span>
+</a>
+<a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container/60 transition-all duration-200 min-h-[44px]" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="insights">insights</span>
+<span class="font-label-lg text-label-lg" data-i18n="nav_insights">Insights</span>
+</a>
+<a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded-xl text-on-surface-variant hover:bg-surface-container/60 transition-all duration-200 min-h-[44px]" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="person">person</span>
+<span class="font-label-lg text-label-lg" data-i18n="nav_profile">Profile</span>
+</a>
+</nav>
+</div>
+<!-- Seksyen 7 House Summary Card -->
+<div class="glass-card rounded-2xl p-space-md flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+<span data-i18n="active_group">Active Group</span>
+</span>
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant" data-icon="house">house</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Seksyen 7 House</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5" data-i18n="housemates_count">4 housemates · Shah Alam</p>
+</div>
+<div class="pt-space-xs border-t border-outline-variant/40 flex items-center justify-between">
+<span class="font-body-sm text-body-sm text-on-surface-variant" data-i18n="monthly_pool">Monthly pool</span>
+<span class="font-label-lg text-label-lg text-on-surface tabular-nums">RM 640.00</span>
+</div>
+</div>
+</aside>
+<!-- Main Content Wrapper -->
+<div class="flex-1 flex flex-col min-w-0">
+<!-- Top App Bar (No border-b per Shell Border Ban; uses subtle shadow & backdrop-blur) -->
+<header class="sticky top-0 z-30 bg-surface/80 backdrop-blur-md shadow-sm px-space-lg py-space-md flex items-center justify-between">
+<!-- Breadcrumb -->
+<nav aria-label="Breadcrumb" class="flex items-center gap-space-xs font-body-md text-body-md">
+<a class="text-on-surface-variant hover:text-primary transition-colors flex items-center gap-1" href="#">
+<span data-i18n="nav_groups">Groups</span>
+</a>
+<span class="material-symbols-outlined text-[18px] text-outline" data-icon="chevron_right">chevron_right</span>
+<span class="font-label-lg text-label-lg text-on-surface">Seksyen 7 House</span>
+</nav>
+<!-- BM | EN Language Toggle -->
+<div class="flex items-center gap-space-md">
+<div aria-label="Language toggle" class="inline-flex items-center p-1 rounded-full bg-surface-container-low border border-outline-variant/40" role="group">
+<button class="px-3 py-1 rounded-full font-label-md text-label-md text-on-surface-variant hover:text-on-surface transition-all duration-150 min-h-[32px]" id="btn-bm" onclick="setLang('bm')" type="button">
+              BM
+            </button>
+<button class="px-3 py-1 rounded-full font-label-md text-label-md bg-primary text-on-primary shadow-sm transition-all duration-150 min-h-[32px]" id="btn-en" onclick="setLang('en')" type="button">
+              EN
+            </button>
+</div>
+</div>
+</header>
+<!-- Main Canvas -->
+<main class="flex-1 px-space-lg py-space-lg max-w-6xl w-full mx-auto flex flex-col gap-space-lg pb-24 md:pb-space-lg">
+<!-- Page Header -->
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-sm">
+<div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface" data-i18n="page_title">Balances · Seksyen 7 House</h1>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1" data-i18n="page_subtitle">Clear, stress-free split-bill tracking for your housemates.</p>
+</div>
+<a class="inline-flex items-center justify-center gap-space-xs px-space-md py-space-sm rounded-xl glass-card text-primary font-label-lg text-label-lg hover:bg-surface-container-lowest transition-all min-h-[44px]" href="#">
+<span class="material-symbols-outlined text-[20px]" data-icon="history">history</span>
+<span data-i18n="view_history">Settlement History</span>
+</a>
+</div>
+<!-- Full-Width Net Balance Hero Card -->
+<section class="glass-card rounded-2xl p-space-lg relative overflow-hidden">
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md relative z-10">
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center gap-space-sm flex-wrap">
+<span class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider" data-i18n="net_balance_label">Net Balance</span>
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-error-container text-danger font-label-md text-label-md">
+<span class="material-symbols-outlined text-[16px]" data-icon="error">error</span>
+<span data-i18n="action_needed">Action needed</span>
+</span>
+</div>
+<div class="font-display-lg text-display-lg text-danger tabular-nums" data-i18n="you_owe_amount">
+                You owe RM 135.27
+              </div>
+<div class="flex items-center gap-space-xs text-on-surface-variant font-body-md text-body-md">
+<span class="material-symbols-outlined text-[18px] text-primary" data-icon="event_available">event_available</span>
+<span data-i18n="next_due_date">Next due date: End of month · No late fees</span>
+</div>
+</div>
+<!-- Encouraging Friendly Note -->
+<div class="bg-surface-container-low/80 rounded-xl p-space-md max-w-xs border border-outline-variant/30">
+<div class="flex items-start gap-space-sm">
+<span class="material-symbols-outlined text-[20px] text-primary mt-0.5" data-icon="lightbulb">lightbulb</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant" data-i18n="friendly_tip">
+                  Settle your RM 85.27 share with Wei Jie first—everything else is already in motion!
+                </p>
+</div>
+</div>
+</div>
+</section>
+<!-- Who Pays Whom Section -->
+<section class="flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<h2 class="font-headline-md text-headline-md text-on-surface" data-i18n="who_pays_whom">Who pays whom</h2>
+<span class="font-body-sm text-body-sm text-on-surface-variant" data-i18n="pending_count">2 pending settlements</span>
+</div>
+<!-- 2-Column Grid -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-space-lg">
+<!-- Card 1: You -> Wei Jie -->
+<article class="glass-card rounded-2xl p-space-lg flex flex-col justify-between gap-space-lg">
+<div class="flex flex-col gap-space-md">
+<!-- Header Row -->
+<div class="flex items-start justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-11 h-11 rounded-full bg-primary-fixed text-on-primary-fixed flex items-center justify-center font-label-lg text-label-lg">
+                      You
+                    </div>
+<span class="material-symbols-outlined text-[20px] text-outline" data-icon="arrow_forward">arrow_forward</span>
+<div class="w-11 h-11 rounded-full bg-surface-container-high text-on-surface flex items-center justify-center font-label-lg text-label-lg">
+                      WJ
+                    </div>
+<div class="ml-1">
+<h3 class="font-headline-sm text-headline-sm text-on-surface">You → Wei Jie</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant" data-i18n="card1_desc">Utilities &amp; WiFi split</p>
+</div>
+</div>
+<div class="text-right">
+<span class="font-headline-md text-headline-md text-on-surface tabular-nums">RM 85.27</span>
+</div>
+</div>
+<!-- DuitNow QR / TNG eWallet Box -->
+<div class="bg-surface-container-low/90 rounded-xl p-space-md border border-outline-variant/40 flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-lg bg-surface-container-lowest flex items-center justify-center text-primary shadow-sm">
+<span class="material-symbols-outlined text-[22px]" data-icon="qr_code_2">qr_code_2</span>
+</div>
+<div>
+<p class="font-label-md text-label-md text-on-surface-variant">DuitNow QR / TNG eWallet</p>
+<p class="font-label-lg text-label-lg text-on-surface tabular-nums" id="tng-number">012-345 6789</p>
+</div>
+</div>
+<button class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-container-lowest border border-outline-variant/60 text-on-surface font-label-md text-label-md hover:border-primary hover:text-primary transition-all min-h-[44px] active:scale-95" id="copy-btn" onclick="copyNumber()" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="content_copy">content_copy</span>
+<span data-i18n="copy" id="copy-text">Copy</span>
+</button>
+</div>
+</div>
+<!-- Action Buttons -->
+<div class="flex flex-col sm:flex-row gap-space-sm pt-space-xs">
+<button class="flex-1 inline-flex items-center justify-center gap-space-xs px-space-md py-space-sm rounded-xl bg-primary text-on-primary font-label-lg text-label-lg hover:bg-primary-container transition-all min-h-[44px] shadow-sm active:scale-95" onclick="recordPayment()" type="button">
+<span class="material-symbols-outlined text-[20px]" data-icon="check_circle">check_circle</span>
+<span data-i18n="record_payment">Record Payment</span>
+</button>
+<button class="flex-1 inline-flex items-center justify-center gap-space-xs px-space-md py-space-sm rounded-xl bg-surface-container-lowest/70 border border-primary text-primary font-label-lg text-label-lg hover:bg-primary-fixed/40 transition-all min-h-[44px] active:scale-95" onclick="whatsappReminder()" type="button">
+<span class="material-symbols-outlined text-[20px]" data-icon="chat">chat</span>
+<span data-i18n="whatsapp_reminder">WhatsApp Reminder</span>
+</button>
+</div>
+</article>
+<!-- Card 2: Aiman -> Wei Jie -->
+<article class="glass-card rounded-2xl p-space-lg flex flex-col justify-between gap-space-lg">
+<div class="flex flex-col gap-space-md">
+<!-- Header Row -->
+<div class="flex items-start justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-11 h-11 rounded-full bg-secondary-fixed text-on-secondary-fixed flex items-center justify-center font-label-lg text-label-lg">
+                      AM
+                    </div>
+<span class="material-symbols-outlined text-[20px] text-outline" data-icon="arrow_forward">arrow_forward</span>
+<div class="w-11 h-11 rounded-full bg-surface-container-high text-on-surface flex items-center justify-center font-label-lg text-label-lg">
+                      WJ
+                    </div>
+<div class="ml-1">
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Aiman → Wei Jie</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant" data-i18n="card2_desc">Groceries &amp; cleaning</p>
+</div>
+</div>
+<div class="text-right">
+<span class="font-headline-md text-headline-md text-on-surface tabular-nums">RM 50.00</span>
+</div>
+</div>
+<!-- Status Box -->
+<div class="bg-surface-container-low/90 rounded-xl p-space-md border border-outline-variant/40 flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[20px] text-warning" data-icon="hourglass_top">hourglass_top</span>
+<span class="font-body-md text-body-md text-on-surface-variant" data-i18n="awaiting_confirmation">Awaiting Wei Jie's confirmation</span>
+</div>
+</div>
+</div>
+<!-- Amber Badge Footer -->
+<div class="flex items-center justify-between pt-space-xs">
+<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-secondary-fixed text-on-secondary-fixed font-label-md text-label-md">
+<span class="w-2 h-2 rounded-full bg-warning"></span>
+<span data-i18n="pending_confirmation">Pending confirmation</span>
+</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant" data-i18n="paid_via_duitnow">Paid via DuitNow · Today</span>
+</div>
+</article>
+</div>
+</section>
+</main>
+</div>
+</div>
+<!-- Toast Notification -->
+<div class="fixed bottom-6 right-6 z-50 hidden items-center gap-space-sm px-space-md py-space-sm rounded-xl bg-inverse-surface text-inverse-on-surface shadow-lg font-label-md text-label-md transition-all duration-200" id="toast">
+<span class="material-symbols-outlined text-[18px] text-primary-fixed-dim" data-icon="check_circle">check_circle</span>
+<span id="toast-message">Copied to clipboard!</span>
+</div>
+<script>
+    const translations = {
+      en: {
+        nav_dashboard: "Dashboard",
+        nav_expenses: "Expenses",
+        nav_groups: "Groups",
+        nav_insights: "Insights",
+        nav_profile: "Profile",
+        active_group: "Active Group",
+        housemates_count: "4 housemates · Shah Alam",
+        monthly_pool: "Monthly pool",
+        page_title: "Balances · Seksyen 7 House",
+        page_subtitle: "Clear, stress-free split-bill tracking for your housemates.",
+        view_history: "Settlement History",
+        net_balance_label: "Net Balance",
+        action_needed: "Action needed",
+        you_owe_amount: "You owe RM 135.27",
+        next_due_date: "Next due date: End of month · No late fees",
+        friendly_tip: "Settle your RM 85.27 share with Wei Jie first—everything else is already in motion!",
+        who_pays_whom: "Who pays whom",
+        pending_count: "2 pending settlements",
+        card1_desc: "Utilities & WiFi split",
+        copy: "Copy",
+        copied: "Copied",
+        record_payment: "Record Payment",
+        whatsapp_reminder: "WhatsApp Reminder",
+        card2_desc: "Groceries & cleaning",
+        awaiting_confirmation: "Awaiting Wei Jie's confirmation",
+        pending_confirmation: "Pending confirmation",
+        paid_via_duitnow: "Paid via DuitNow · Today"
+      },
+      bm: {
+        nav_dashboard: "Papan Pemuka",
+        nav_expenses: "Perbelanjaan",
+        nav_groups: "Kumpulan",
+        nav_insights: "Analitik",
+        nav_profile: "Profil",
+        active_group: "Kumpulan Aktif",
+        housemates_count: "4 rakan serumah · Shah Alam",
+        monthly_pool: "Dana bulanan",
+        page_title: "Baki · Rumah Seksyen 7",
+        page_subtitle: "Penjejakan bil kongsi yang jelas dan tenang untuk rakan serumah.",
+        view_history: "Sejarah Bayaran",
+        net_balance_label: "Baki Bersih",
+        action_needed: "Tindakan diperlukan",
+        you_owe_amount: "Anda berhutang RM 135.27",
+        next_due_date: "Tarikh akhir: Hujung bulan · Tiada caj lewat",
+        friendly_tip: "Selesaikan bahagian RM 85.27 kepada Wei Jie dahulu—yang lain sedang diproses!",
+        who_pays_whom: "Siapa bayar siapa",
+        pending_count: "2 bayaran tertunda",
+        card1_desc: "Bil utiliti & WiFi",
+        copy: "Salin",
+        copied: "Disalin",
+        record_payment: "Rekod Bayaran",
+        whatsapp_reminder: "Peringatan WhatsApp",
+        card2_desc: "Barangan dapur & kebersihan",
+        awaiting_confirmation: "Menunggu pengesahan Wei Jie",
+        pending_confirmation: "Menunggu pengesahan",
+        paid_via_duitnow: "Dibayar melalui DuitNow · Hari ini"
+      }
+    };
+
+    let currentLang = 'en';
+
+    function setLang(lang) {
+      currentLang = lang;
+      const btnEn = document.getElementById('btn-en');
+      const btnBm = document.getElementById('btn-bm');
+
+      if (lang === 'en') {
+        btnEn.className = "px-3 py-1 rounded-full font-label-md text-label-md bg-primary text-on-primary shadow-sm transition-all duration-150 min-h-[32px]";
+        btnBm.className = "px-3 py-1 rounded-full font-label-md text-label-md text-on-surface-variant hover:text-on-surface transition-all duration-150 min-h-[32px]";
+      } else {
+        btnBm.className = "px-3 py-1 rounded-full font-label-md text-label-md bg-primary text-on-primary shadow-sm transition-all duration-150 min-h-[32px]";
+        btnEn.className = "px-3 py-1 rounded-full font-label-md text-label-md text-on-surface-variant hover:text-on-surface transition-all duration-150 min-h-[32px]";
+      }
+
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (translations[lang][key]) {
+          el.textContent = translations[lang][key];
+        }
+      });
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toast-message');
+      toastMsg.textContent = msg;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 2500);
+    }
+
+    function copyNumber() {
+      const num = document.getElementById('tng-number').textContent.trim();
+      navigator.clipboard?.writeText(num);
+      const copyText = document.getElementById('copy-text');
+      copyText.textContent = translations[currentLang].copied;
+      showToast(currentLang === 'en' ? 'Copied 012-345 6789 to clipboard!' : 'Disalin 012-345 6789!');
+      setTimeout(() => {
+        copyText.textContent = translations[currentLang].copy;
+      }, 2000);
+    }
+
+    function recordPayment() {
+      showToast(currentLang === 'en' ? 'Payment of RM 85.27 recorded!' : 'Bayaran RM 85.27 direkodkan!');
+    }
+
+    function whatsappReminder() {
+      showToast(currentLang === 'en' ? 'Opening WhatsApp reminder...' : 'Membuka peringatan WhatsApp...');
+    }
+  </script>
+</body></html>

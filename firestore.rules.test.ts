@@ -1,0 +1,97 @@
+/**
+ * Dirty Dozen Security Rule Verification Cases (Phase 0 TDD)
+ * Designed for @firebase/rules-unit-testing against firestore.rules.
+ */
+export const dirtyDozenSecurityCases = [
+  {
+    name: '1. Unauthenticated read on user expenses must fail',
+    auth: null,
+    operation: 'get',
+    path: 'users/uid1/expenses/exp1',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '2. Cross-tenant PII read on private/info must fail',
+    auth: { uid: 'uid2', email_verified: true },
+    operation: 'get',
+    path: 'users/uid1/private/info',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '3. Unverified email write must fail',
+    auth: { uid: 'uid1', email_verified: false },
+    operation: 'create',
+    path: 'users/uid1/expenses/exp1',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '4. Identity spoofing ownerId on create must fail',
+    auth: { uid: 'uid1', email_verified: true },
+    operation: 'create',
+    path: 'users/uid1/expenses/exp1',
+    payload: { ownerId: 'uid2' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '5. Shadow ghost field injection on user profile must fail',
+    auth: { uid: 'uid1', email_verified: true },
+    operation: 'create',
+    path: 'users/uid1',
+    payload: { ownerId: 'uid1', isAdmin: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '6. Invalid document ID poisoning must fail',
+    auth: { uid: 'uid1', email_verified: true },
+    operation: 'create',
+    path: 'users/uid1/expenses/bad$id',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '7. Client timestamp spoofing on create must fail',
+    auth: { uid: 'uid1', email_verified: true },
+    operation: 'create',
+    path: 'users/uid1/expenses/exp1',
+    payload: { createdAt: '2020-01-01T00:00:00Z' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '8. Mutating immutable createdAt or ownerId on update must fail',
+    auth: { uid: 'uid1', email_verified: true },
+    operation: 'update',
+    path: 'users/uid1/expenses/exp1',
+    payload: { ownerId: 'uid2' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '9. Orphaned group member without parent group must fail',
+    auth: { uid: 'uid1', email_verified: true },
+    operation: 'create',
+    path: 'users/uid1/groups/missingGroup/members/m1',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '10. Orphaned settlement referencing missing groupId must fail',
+    auth: { uid: 'uid1', email_verified: true },
+    operation: 'create',
+    path: 'users/uid1/settlements/s1',
+    payload: { groupId: 'missingGroup' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '11. Terminal state bypass on settled settlement must fail',
+    auth: { uid: 'uid1', email_verified: true },
+    operation: 'update',
+    path: 'users/uid1/settlements/s_settled',
+    payload: { status: 'action_needed' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '12. Oversized string payload (> 120 chars description) must fail',
+    auth: { uid: 'uid1', email_verified: true },
+    operation: 'create',
+    path: 'users/uid1/expenses/exp_long',
+    payload: { description: 'A'.repeat(500) },
+    expected: 'PERMISSION_DENIED',
+  },
+] as const;

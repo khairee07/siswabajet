@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>SiswaBajet — Sign In &amp; Create Account</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-primary-fixed": "#00201d",
+            "on-primary-fixed-variant": "#005049",
+            "on-tertiary-fixed": "#370e00",
+            "on-secondary-fixed": "#2a1700",
+            "on-background": "#0b1c30",
+            "surface-dim": "#cbdbf5",
+            "surface-container-lowest": "#ffffff",
+            "surface-container-low": "#eff4ff",
+            "surface-container-high": "#dce9ff",
+            "surface-bright": "#f8f9ff",
+            "surface-container": "#e5eeff",
+            "surface-variant": "#d3e4fe",
+            "on-surface": "#0b1c30",
+            "on-secondary": "#ffffff",
+            "secondary-fixed": "#ffddb8",
+            "inverse-primary": "#6bd8cb",
+            "on-surface-variant": "#3d4947",
+            "primary-container": "#008378",
+            "outline": "#6d7a77",
+            "error-container": "#ffdad6",
+            "surface": "#f8f9ff",
+            "tertiary-fixed": "#ffdbce",
+            "surface-container-highest": "#d3e4fe",
+            "outline-variant": "#bcc9c6",
+            "on-primary-container": "#f4fffc",
+            "primary": "#00685f",
+            "primary-fixed-dim": "#6bd8cb",
+            "on-tertiary": "#ffffff",
+            "tertiary-fixed-dim": "#ffb59a",
+            "inverse-on-surface": "#eaf1ff",
+            "on-error": "#ffffff",
+            "surface-tint": "#006a61",
+            "tertiary": "#924628",
+            "secondary-container": "#fea619",
+            "on-error-container": "#93000a",
+            "on-primary": "#ffffff",
+            "danger": "#E11D48",
+            "secondary": "#855300",
+            "on-tertiary-fixed-variant": "#773215",
+            "success": "#059669",
+            "inverse-surface": "#213145",
+            "warning": "#D97706",
+            "secondary-fixed-dim": "#ffb95f",
+            "background": "#f8f9ff",
+            "error": "#ba1a1a",
+            "on-secondary-fixed-variant": "#653e00",
+            "tertiary-container": "#b05e3d",
+            "on-secondary-container": "#684000",
+            "primary-fixed": "#89f5e7",
+            "on-tertiary-container": "#fffbff"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "gutter": "1rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1.5rem",
+            "space-sm": "0.5rem",
+            "space-xl": "2rem",
+            "margin": "1rem",
+            "space-md": "1rem"
+          },
+          "fontFamily": {
+            "display-lg-mobile": ["Plus Jakarta Sans"],
+            "body-sm": ["Plus Jakarta Sans"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "body-md": ["Plus Jakarta Sans"],
+            "body-lg": ["Plus Jakarta Sans"],
+            "label-lg": ["Plus Jakarta Sans"],
+            "headline-sm": ["Plus Jakarta Sans"],
+            "label-md": ["Plus Jakarta Sans"],
+            "display-lg": ["Plus Jakarta Sans"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "label-sm": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "display-lg-mobile": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-md": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "fontWeight": "600" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "display-lg": ["40px", { "lineHeight": "48px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+    }
+    .glass-card {
+      box-shadow: 0 8px 32px -4px rgba(11, 28, 48, 0.08);
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-surface via-surface-container-low to-surface-container-high text-on-surface font-body-md text-body-md antialiased flex flex-col relative overflow-x-hidden">
+<!-- Ambient Background Accents -->
+<div class="pointer-events-none fixed inset-0 overflow-hidden z-0">
+<div class="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-primary-fixed/40 blur-3xl"></div>
+<div class="absolute top-1/2 -right-24 w-80 h-80 rounded-full bg-secondary-fixed/35 blur-3xl"></div>
+<div class="absolute -bottom-24 left-1/3 w-96 h-96 rounded-full bg-surface-variant/60 blur-3xl"></div>
+</div>
+<!-- TopAppBar -->
+<header class="sticky top-0 z-40 flex justify-between items-center w-full px-space-lg py-space-sm bg-surface/80 backdrop-blur-md shadow-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined">account_balance_wallet</span>
+</div>
+<span class="font-headline-md text-headline-md font-bold tracking-tight text-primary">SiswaBajet</span>
+</div>
+<div class="flex items-center">
+<button aria-label="Switch language" class="min-h-[44px] px-space-md py-space-xs rounded-full bg-surface-container-lowest/80 border border-outline-variant/50 backdrop-blur-md flex items-center gap-space-xs font-label-md text-label-md text-on-surface hover:bg-surface-container/60 active:scale-95 transition-all duration-200 shadow-sm" id="lang-toggle" type="button">
+<span class="material-symbols-outlined text-[18px] text-primary">translate</span>
+<span class="text-on-surface-variant" id="lang-bm">BM</span>
+<span class="text-outline-variant">|</span>
+<span class="text-primary font-bold" id="lang-en">EN</span>
+</button>
+</div>
+</header>
+<!-- Main Centered Split-Card Layout -->
+<main class="relative z-10 flex-1 flex items-center justify-center px-space-lg py-space-xl">
+<div class="w-full max-w-5xl rounded-2xl bg-surface-container-lowest/75 backdrop-blur-md border border-surface-container-lowest/60 glass-card overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+<!-- Left Column: Brand Value Proposition & Highlights -->
+<section class="lg:col-span-6 p-space-xl flex flex-col justify-between bg-gradient-to-br from-surface-container-low/70 to-surface-container/50">
+<div>
+<!-- Badge -->
+<div class="inline-flex items-center gap-space-xs px-space-md py-space-xs rounded-full bg-primary-fixed/60 text-on-primary-fixed-variant font-label-md text-label-md mb-space-lg">
+<span class="material-symbols-outlined text-[16px]">school</span>
+<span>Built for Malaysian Campus Life</span>
+</div>
+<!-- Headline -->
+<h1 class="font-display-lg text-display-lg text-on-surface mb-space-md">
+            Make your allowance last the whole month.
+          </h1>
+<!-- Subtitle -->
+<p class="font-body-lg text-body-lg text-on-surface-variant mb-space-xl">
+            Track PTPTN &amp; family allowance, know your daily safe-to-spend balance at a glance, and split housemate bills without the awkwardness.
+          </p>
+<!-- 3 Feature Highlights -->
+<div class="space-y-space-md">
+<div class="flex items-start gap-space-md p-space-md rounded-xl bg-surface-container-lowest/70 border border-surface-container-lowest/80">
+<div class="w-10 h-10 shrink-0 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+<span class="material-symbols-outlined">savings</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Daily Safe-to-Spend</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+                  One clear RM number every morning so you never guess if you can afford that extra teh tarik.
+                </p>
+</div>
+</div>
+<div class="flex items-start gap-space-md p-space-md rounded-xl bg-surface-container-lowest/70 border border-surface-container-lowest/80">
+<div class="w-10 h-10 shrink-0 rounded-xl bg-secondary-container/25 text-secondary flex items-center justify-center">
+<span class="material-symbols-outlined">receipt_long</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Malaysian Bill Math</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+                  Split mamak suppers, Grab rides, and Unifi bills fairly—including SST &amp; service charge.
+                </p>
+</div>
+</div>
+<div class="flex items-start gap-space-md p-space-md rounded-xl bg-surface-container-lowest/70 border border-surface-container-lowest/80">
+<div class="w-10 h-10 shrink-0 rounded-xl bg-primary-container/15 text-primary-container flex items-center justify-center">
+<span class="material-symbols-outlined">shield_lock</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Privacy-First</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+                  No bank-login scraping required. Your campus budget stays private, calm, and judgement-free.
+                </p>
+</div>
+</div>
+</div>
+</div>
+<!-- Subtle Campus Trust Note -->
+<div class="mt-space-xl pt-space-md flex items-center gap-space-sm text-on-surface-variant font-label-md text-label-md">
+<span class="material-symbols-outlined text-[18px] text-success" style="font-variation-settings: 'FILL' 1;">verified</span>
+<span>Trusted by students across UiTM, UM, UTM &amp; UKM</span>
+</div>
+</section>
+<!-- Right Column: Auth Form -->
+<section class="lg:col-span-6 p-space-xl flex flex-col justify-center bg-surface-container-lowest/85">
+<!-- Segmented Tabs -->
+<div aria-label="Authentication mode" class="p-space-xs rounded-xl bg-surface-container-low border border-outline-variant/40 grid grid-cols-2 gap-space-xs mb-space-lg" role="tablist">
+<button aria-selected="true" class="min-h-[44px] rounded-lg bg-surface-container-lowest text-primary font-label-lg text-label-lg shadow-sm transition-all duration-200" id="tab-signin" role="tab" type="button">
+            Sign In
+          </button>
+<button aria-selected="false" class="min-h-[44px] rounded-lg text-on-surface-variant font-label-lg text-label-lg hover:text-on-surface transition-all duration-200" id="tab-signup" role="tab" type="button">
+            Create Account
+          </button>
+</div>
+<div class="mb-space-lg">
+<h2 class="font-headline-md text-headline-md text-on-surface" id="form-heading">Welcome back, Siswa!</h2>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1" id="form-subheading">
+            Sign in to check your safe-to-spend balance.
+          </p>
+</div>
+<!-- Auth Form -->
+<form class="space-y-space-md" id="auth-form" onsubmit="event.preventDefault();">
+<!-- Full Name (Visible only on Create Account) -->
+<div class="hidden" id="name-field">
+<label class="block font-label-md text-label-md text-on-surface mb-space-xs" for="full-name">
+              Full Name
+            </label>
+<div class="relative">
+<span class="material-symbols-outlined text-[20px] text-outline absolute left-3 top-1/2 -translate-y-1/2">person</span>
+<input class="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-surface-container-lowest/80 border border-outline-variant text-on-surface placeholder:text-outline font-body-md text-body-md focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all" id="full-name" placeholder="Aiman Hakim" type="text"/>
+</div>
+</div>
+<!-- Student Email -->
+<div>
+<label class="block font-label-md text-label-md text-on-surface mb-space-xs" for="student-email">
+              Student Email
+            </label>
+<div class="relative">
+<span class="material-symbols-outlined text-[20px] text-outline absolute left-3 top-1/2 -translate-y-1/2">mail</span>
+<input class="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-surface-container-lowest/80 border border-outline-variant text-on-surface placeholder:text-outline font-body-md text-body-md focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all" id="student-email" placeholder="aiman@uitm.edu.my" required="" type="email" value="aiman@uitm.edu.my"/>
+</div>
+</div>
+<!-- Password -->
+<div>
+<div class="flex items-center justify-between mb-space-xs">
+<label class="block font-label-md text-label-md text-on-surface" for="password">
+                Password
+              </label>
+<a class="font-label-md text-label-md text-primary hover:underline" href="#" id="forgot-link">
+                Forgot password?
+              </a>
+</div>
+<div class="relative">
+<span class="material-symbols-outlined text-[20px] text-outline absolute left-3 top-1/2 -translate-y-1/2">lock</span>
+<input class="w-full min-h-[44px] pl-10 pr-12 rounded-xl bg-surface-container-lowest/80 border border-outline-variant text-on-surface placeholder:text-outline font-body-md text-body-md focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all" id="password" placeholder="Enter your password" required="" type="password" value="••••••••••••"/>
+<button aria-label="Toggle password visibility" class="w-11 h-11 flex items-center justify-center text-outline hover:text-on-surface absolute right-0 top-1/2 -translate-y-1/2" id="toggle-password" type="button">
+<span class="material-symbols-outlined text-[20px]" id="eye-icon">visibility</span>
+</button>
+</div>
+</div>
+<!-- Primary Teal Sign In Button -->
+<button class="w-full min-h-[44px] rounded-xl bg-primary text-on-primary font-label-lg text-label-lg hover:bg-primary-container active:scale-95 transition-all duration-200 shadow-sm flex items-center justify-center gap-space-sm" id="submit-btn" type="submit">
+<span id="submit-text">Sign In</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</button>
+</form>
+<!-- Divider -->
+<div class="my-space-lg flex items-center gap-space-md">
+<div class="h-px flex-1 bg-outline-variant/50"></div>
+<span class="font-label-sm text-label-sm text-outline">OR</span>
+<div class="h-px flex-1 bg-outline-variant/50"></div>
+</div>
+<!-- Continue with Google -->
+<button class="w-full min-h-[44px] rounded-xl bg-surface-container-lowest/80 border border-outline-variant text-on-surface font-label-lg text-label-lg hover:bg-surface-container-low active:scale-95 transition-all duration-200 flex items-center justify-center gap-space-sm" type="button">
+<span class="material-symbols-outlined text-[20px] text-primary">account_circle</span>
+<span>Continue with Google</span>
+</button>
+<!-- Continue as Guest -->
+<div class="mt-space-lg text-center">
+<a class="inline-flex items-center justify-center min-h-[44px] px-space-md font-label-lg text-label-lg text-on-surface-variant hover:text-primary transition-colors" href="#">
+            Continue as Guest
+          </a>
+</div>
+</section>
+</div>
+</main>
+<script>
+    const tabSignIn = document.getElementById('tab-signin');
+    const tabSignUp = document.getElementById('tab-signup');
+    const nameField = document.getElementById('name-field');
+    const forgotLink = document.getElementById('forgot-link');
+    const formHeading = document.getElementById('form-heading');
+    const formSubheading = document.getElementById('form-subheading');
+    const submitText = document.getElementById('submit-text');
+
+    function setMode(mode) {
+      if (mode === 'signin') {
+        tabSignIn.classList.add('bg-surface-container-lowest', 'text-primary', 'shadow-sm');
+        tabSignIn.classList.remove('text-on-surface-variant');
+        tabSignIn.setAttribute('aria-selected', 'true');
+
+        tabSignUp.classList.remove('bg-surface-container-lowest', 'text-primary', 'shadow-sm');
+        tabSignUp.classList.add('text-on-surface-variant');
+        tabSignUp.setAttribute('aria-selected', 'false');
+
+        nameField.classList.add('hidden');
+        forgotLink.classList.remove('hidden');
+        formHeading.textContent = 'Welcome back, Siswa!';
+        formSubheading.textContent = 'Sign in to check your safe-to-spend balance.';
+        submitText.textContent = 'Sign In';
+      } else {
+        tabSignUp.classList.add('bg-surface-container-lowest', 'text-primary', 'shadow-sm');
+        tabSignUp.classList.remove('text-on-surface-variant');
+        tabSignUp.setAttribute('aria-selected', 'true');
+
+        tabSignIn.classList.remove('bg-surface-container-lowest', 'text-primary', 'shadow-sm');
+        tabSignIn.classList.add('text-on-surface-variant');
+        tabSignIn.setAttribute('aria-selected', 'false');
+
+        nameField.classList.remove('hidden');
+        forgotLink.classList.add('hidden');
+        formHeading.textContent = 'Start your calm campus budget';
+        formSubheading.textContent = 'Create your free SiswaBajet account in seconds.';
+        submitText.textContent = 'Create Account';
+      }
+    }
+
+    tabSignIn.addEventListener('click', () => setMode('signin'));
+    tabSignUp.addEventListener('click', () => setMode('signup'));
+
+    const togglePassword = document.getElementById('toggle-password');
+    const passwordInput = document.getElementById('password');
+    const eyeIcon = document.getElementById('eye-icon');
+
+    togglePassword.addEventListener('click', () => {
+      const isPassword = passwordInput.type === 'password';
+      passwordInput.type = isPassword ? 'text' : 'password';
+      eyeIcon.textContent = isPassword ? 'visibility_off' : 'visibility';
+    });
+
+    const langToggle = document.getElementById('lang-toggle');
+    const langBm = document.getElementById('lang-bm');
+    const langEn = document.getElementById('lang-en');
+    let currentLang = 'EN';
+
+    langToggle.addEventListener('click', () => {
+      currentLang = currentLang === 'EN' ? 'BM' : 'EN';
+      if (currentLang === 'BM') {
+        langBm.classList.add('text-primary', 'font-bold');
+        langBm.classList.remove('text-on-surface-variant');
+        langEn.classList.remove('text-primary', 'font-bold');
+        langEn.classList.add('text-on-surface-variant');
+      } else {
+        langEn.classList.add('text-primary', 'font-bold');
+        langEn.classList.remove('text-on-surface-variant');
+        langBm.classList.remove('text-primary', 'font-bold');
+        langBm.classList.add('text-on-surface-variant');
+      }
+    });
+  </script>
+</body></html>

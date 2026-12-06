@@ -1,0 +1,371 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+    function isImmutableOwnerAndCreatedAt() {
+      return incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt;
+    }
+
+    // Validation Blueprints
+    function isValidUserBudgetProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'firstName', 'campus', 'lang',
+          'paydayDay', 'savingsGoal', 'savedThisMonth', 'seeded', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'firstName', 'campus', 'lang',
+          'paydayDay', 'savingsGoal', 'savedThisMonth', 'seeded', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidStr(data.displayName, 1, 80)
+        && isValidStr(data.firstName, 1, 40)
+        && isValidStr(data.campus, 1, 80)
+        && data.lang in ['en', 'bm']
+        && data.paydayDay is int && data.paydayDay >= 1 && data.paydayDay <= 31
+        && data.savingsGoal is number && data.savingsGoal >= 0 && data.savingsGoal <= 100000
+        && data.savedThisMonth is number && data.savedThisMonth >= 0 && data.savedThisMonth <= 100000
+        && data.seeded is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidStr(data.email, 3, 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'description', 'amount', 'category', 'paymentMethod',
+          'dateLabel', 'isToday', 'isOneOff', 'groupTag', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'description', 'amount', 'category', 'paymentMethod',
+          'dateLabel', 'isToday', 'isOneOff', 'groupTag', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidStr(data.description, 1, 120)
+        && data.amount is number && data.amount > 0 && data.amount <= 100000
+        && data.category in ['Food & Drink', 'Groceries', 'Transport', 'Utilities']
+        && data.paymentMethod in ['DuitNow QR', 'TNG eWallet', 'Cash', 'Debit Card']
+        && isValidStr(data.dateLabel, 1, 60)
+        && data.isToday is bool
+        && data.isOneOff is bool
+        && data.groupTag is string && data.groupTag.size() <= 60
+        && data.createdAtMs is number && data.createdAtMs > 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIncomeSource(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'monthlyAmount', 'icon', 'isSemesterSmoothed',
+          'semesterTotal', 'semesterMonths', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'monthlyAmount', 'icon', 'isSemesterSmoothed',
+          'semesterTotal', 'semesterMonths', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidStr(data.name, 1, 80)
+        && data.monthlyAmount is number && data.monthlyAmount >= 0 && data.monthlyAmount <= 100000
+        && isValidStr(data.icon, 1, 40)
+        && data.isSemesterSmoothed is bool
+        && data.semesterTotal is number && data.semesterTotal >= 0 && data.semesterTotal <= 500000
+        && data.semesterMonths is int && data.semesterMonths >= 1 && data.semesterMonths <= 12
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFixedCommitment(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'amount', 'icon', 'iconColorClass', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'amount', 'icon', 'iconColorClass', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidStr(data.name, 1, 80)
+        && data.amount is number && data.amount >= 0 && data.amount <= 100000
+        && isValidStr(data.icon, 1, 40)
+        && isValidStr(data.iconColorClass, 1, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSplitGroup(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'location', 'monthlyPool', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'location', 'monthlyPool', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidStr(data.name, 1, 80)
+        && isValidStr(data.location, 1, 80)
+        && data.monthlyPool is number && data.monthlyPool >= 0 && data.monthlyPool <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGroupMember(data, userId, groupId) {
+      return data.keys().hasAll([
+          'ownerId', 'groupId', 'name', 'initials', 'phone', 'avatarClass', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'groupId', 'name', 'initials', 'phone', 'avatarClass', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.groupId == groupId
+        && isValidId(data.ownerId)
+        && isValidId(data.groupId)
+        && isValidStr(data.name, 1, 60)
+        && isValidStr(data.initials, 1, 8)
+        && isValidStr(data.phone, 1, 30)
+        && isValidStr(data.avatarClass, 1, 80)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGroupSettlement(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'groupId', 'fromMemberId', 'fromName', 'fromInitials',
+          'toMemberId', 'toName', 'toInitials', 'description', 'amount',
+          'duitNowPhone', 'status', 'paidVia', 'updatedLabel', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'groupId', 'fromMemberId', 'fromName', 'fromInitials',
+          'toMemberId', 'toName', 'toInitials', 'description', 'amount',
+          'duitNowPhone', 'status', 'paidVia', 'updatedLabel', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidId(data.groupId)
+        && isValidStr(data.fromMemberId, 1, 64)
+        && isValidStr(data.fromName, 1, 60)
+        && isValidStr(data.fromInitials, 1, 8)
+        && isValidStr(data.toMemberId, 1, 64)
+        && isValidStr(data.toName, 1, 60)
+        && isValidStr(data.toInitials, 1, 8)
+        && isValidStr(data.description, 1, 120)
+        && data.amount is number && data.amount >= 0 && data.amount <= 100000
+        && isValidStr(data.duitNowPhone, 1, 30)
+        && data.status in ['action_needed', 'pending_confirmation', 'settled']
+        && data.paidVia is string && data.paidVia.size() <= 60
+        && data.updatedLabel is string && data.updatedLabel.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiInsightTip(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'icon', 'badge', 'badgeTone', 'title', 'description', 'order', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'icon', 'badge', 'badgeTone', 'title', 'description', 'order', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidStr(data.icon, 1, 40)
+        && isValidStr(data.badge, 1, 40)
+        && data.badgeTone in ['success', 'warning', 'primary']
+        && isValidStr(data.title, 1, 80)
+        && isValidStr(data.description, 1, 240)
+        && data.order is int && data.order >= 0 && data.order <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Collection Match Blocks
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId)
+        && isValidUserBudgetProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isOwner(userId)
+        && isValidUserBudgetProfile(incoming(), userId)
+        && isImmutableOwnerAndCreatedAt()
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['lang', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['campus', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['savingsGoal', 'savedThisMonth', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'firstName', 'campus', 'paydayDay', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId) && isValidId(docId) && isOwner(userId)
+          && isValidUserPrivateInfo(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId) && isOwner(userId)
+          && isValidUserPrivateInfo(incoming(), userId)
+          && isImmutableOwnerAndCreatedAt()
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isValidId(userId) && isValidId(expenseId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(expenseId) && isOwner(userId)
+          && isValidExpense(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) && isValidId(expenseId) && isOwner(userId)
+          && isValidExpense(incoming(), userId)
+          && isImmutableOwnerAndCreatedAt()
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['description', 'amount', 'category', 'paymentMethod', 'isOneOff', 'groupTag', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(expenseId) && isOwner(userId);
+      }
+
+      match /incomeSources/{incomeId} {
+        allow get: if isValidId(userId) && isValidId(incomeId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(incomeId) && isOwner(userId)
+          && isValidIncomeSource(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) && isValidId(incomeId) && isOwner(userId)
+          && isValidIncomeSource(incoming(), userId)
+          && isImmutableOwnerAndCreatedAt()
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'monthlyAmount', 'isSemesterSmoothed', 'semesterTotal', 'semesterMonths', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(incomeId) && isOwner(userId);
+      }
+
+      match /commitments/{commitmentId} {
+        allow get: if isValidId(userId) && isValidId(commitmentId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(commitmentId) && isOwner(userId)
+          && isValidFixedCommitment(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) && isValidId(commitmentId) && isOwner(userId)
+          && isValidFixedCommitment(incoming(), userId)
+          && isImmutableOwnerAndCreatedAt()
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'amount', 'icon', 'iconColorClass', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(commitmentId) && isOwner(userId);
+      }
+
+      match /groups/{groupId} {
+        allow get: if isValidId(userId) && isValidId(groupId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(groupId) && isOwner(userId)
+          && isValidSplitGroup(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) && isValidId(groupId) && isOwner(userId)
+          && isValidSplitGroup(incoming(), userId)
+          && isImmutableOwnerAndCreatedAt()
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'location', 'monthlyPool', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(groupId) && isOwner(userId);
+
+        match /members/{memberId} {
+          allow get: if isValidId(userId) && isValidId(groupId) && isValidId(memberId) && isOwner(userId);
+          allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isValidId(userId) && isValidId(groupId) && isValidId(memberId) && isOwner(userId)
+            && isValidGroupMember(incoming(), userId, groupId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/groups/$(groupId));
+          allow update: if isValidId(userId) && isValidId(groupId) && isValidId(memberId) && isOwner(userId)
+            && isValidGroupMember(incoming(), userId, groupId)
+            && isImmutableOwnerAndCreatedAt()
+            && incoming().groupId == existing().groupId
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'initials', 'phone', 'updatedAt']);
+          allow delete: if isValidId(userId) && isValidId(groupId) && isValidId(memberId) && isOwner(userId);
+        }
+      }
+
+      match /settlements/{settlementId} {
+        allow get: if isValidId(userId) && isValidId(settlementId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(settlementId) && isOwner(userId)
+          && isValidGroupSettlement(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/groups/$(incoming().groupId));
+        allow update: if isValidId(userId) && isValidId(settlementId) && isOwner(userId)
+          && isValidGroupSettlement(incoming(), userId)
+          && isImmutableOwnerAndCreatedAt()
+          && incoming().groupId == existing().groupId
+          && incoming().updatedAt == request.time
+          && existing().status != 'settled'
+          && (
+            (existing().status == 'action_needed'
+              && incoming().status == 'pending_confirmation'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidVia', 'updatedAt']))
+            || (existing().status in ['action_needed', 'pending_confirmation']
+              && incoming().status == 'settled'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedLabel', 'updatedAt']))
+          );
+        allow delete: if isValidId(userId) && isValidId(settlementId) && isOwner(userId);
+      }
+
+      match /aiInsights/{insightId} {
+        allow get: if isValidId(userId) && isValidId(insightId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(insightId) && isOwner(userId)
+          && isValidAiInsightTip(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) && isValidId(insightId) && isOwner(userId)
+          && isValidAiInsightTip(incoming(), userId)
+          && isImmutableOwnerAndCreatedAt()
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['icon', 'badge', 'badgeTone', 'title', 'description', 'order', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(insightId) && isOwner(userId);
+      }
+    }
+  }
+}
