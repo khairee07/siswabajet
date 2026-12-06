@@ -1,16 +1,27 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { getAuth } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
 export const firebaseProjectInfo = {
   projectId: firebaseConfig.projectId,
   firestoreDatabaseId: firebaseConfig.firestoreDatabaseId,
 };
+
+let pendingSignupName: string | null = null;
+
+export function setPendingSignupName(name: string | null): void {
+  pendingSignupName = name ? name.trim() : null;
+}
+
+export function consumePendingSignupName(): string | null {
+  const val = pendingSignupName;
+  pendingSignupName = null;
+  return val;
+}
 
 export enum OperationType {
   CREATE = 'create',

@@ -11,7 +11,7 @@ import { InsightsView } from './components/InsightsView';
 import { QuickAddModal } from './components/QuickAddModal';
 import { ReceiptScannerModal } from './components/ReceiptScannerModal';
 import type { SplitBillDraft } from './components/SplitBillWizard';
-import { auth } from './firebase';
+import { auth, consumePendingSignupName } from './firebase';
 import {
   bootstrapUserFirestore,
   fsAddExpense,
@@ -73,13 +73,16 @@ export default function App() {
   }
 
   // Track Firebase Authentication state (login required gate)
+  const [resolvedDisplayName, setResolvedDisplayName] = useState<string | null>(null);
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
       setFirebaseUser(fbUser);
       setAuthReady(true);
       if (fbUser) {
-        const displayName = fbUser.displayName || 'Siswa User';
+        const pendingName = consumePendingSignupName();
+        const displayName = pendingName || fbUser.displayName || 'Siswa User';
         const firstName = displayName.split(' ')[0] || 'Siswa';
+        setResolvedDisplayName(displayName);
         setState((prev) => ({
           ...prev,
           isAuthenticated: true,
@@ -92,6 +95,7 @@ export default function App() {
           },
         }));
       } else {
+        setResolvedDisplayName(null);
         setState((prev) => ({
           ...EMPTY_STATE,
           lang: prev.lang,
@@ -113,7 +117,10 @@ export default function App() {
 
     void bootstrapUserFirestore(
       firebaseUid,
-      { displayName: firebaseUser.displayName, email: firebaseUser.email },
+      {
+        displayName: resolvedDisplayName || firebaseUser.displayName,
+        email: firebaseUser.email,
+      },
       state.lang,
     )
       .then(() => {

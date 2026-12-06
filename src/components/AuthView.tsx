@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
-import { signInWithPopup } from 'firebase/auth';
-import { auth, googleProvider } from '../firebase';
+import {
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  updateProfile,
+} from 'firebase/auth';
+import { auth, setPendingSignupName } from '../firebase';
 import { t } from '../i18n';
 import type { Language } from '../types';
 
@@ -9,30 +14,153 @@ interface AuthViewProps {
   onToggleLang: () => void;
 }
 
+function mapAuthError(err: unknown, lang: Language): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code ?? '')
+      : '';
+  const message = err instanceof Error ? err.message : String(err);
+
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+    return lang === 'en'
+      ? 'Incorrect email or password. Please check your credentials and try again.'
+      : 'Emel atau kata laluan tidak tepat. Sila semak semula dan cuba lagi.';
+  }
+  if (code === 'auth/email-already-in-use') {
+    return lang === 'en'
+      ? 'This email is already registered. Switch to Sign In to log into your account.'
+      : 'Emel ini telah didaftarkan. Tukar ke Log Masuk untuk masuk ke akaun anda.';
+  }
+  if (code === 'auth/weak-password') {
+    return lang === 'en'
+      ? 'Password is too weak. Please use at least 6 characters.'
+      : 'Kata laluan terlalu lemah. Sila gunakan sekurang-kurangnya 6 aksara.';
+  }
+  if (code === 'auth/invalid-email') {
+    return lang === 'en'
+      ? 'Please enter a valid email address.'
+      : 'Sila masukkan alamat emel yang sah.';
+  }
+  if (code === 'auth/too-many-requests') {
+    return lang === 'en'
+      ? 'Too many attempts. Please wait a moment and try again.'
+      : 'Terlalu banyak percubaan. Sila tunggu sebentar dan cuba lagi.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return lang === 'en'
+      ? 'Email/Password sign-in is not enabled yet in Firebase Console (Authentication > Sign-in method > Email/Password).'
+      : 'Log masuk Emel/Kata Laluan belum diaktifkan di Firebase Console (Authentication > Sign-in method > Email/Password).';
+  }
+  return message;
+}
+
 export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
-  const [notice, setNotice] = useState<string | null>(null);
-  const [googleLoading, setGoogleLoading] = useState(false);
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [feedback, setFeedback] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
 
-  const handleGoogleSignIn = async () => {
-    setNotice(null);
-    setGoogleLoading(true);
-    try {
-      await signInWithPopup(auth, googleProvider);
-      // onAuthStateChanged in App.tsx transitions into the authenticated workspace
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Google Sign-In failed.';
-      if (msg.includes('popup-closed-by-user')) {
-        setNotice(
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setFeedback({
+        tone: 'error',
+        text: lang === 'en' ? 'Please enter your email.' : 'Sila masukkan emel anda.',
+      });
+      return;
+    }
+
+    if (password.length < 6) {
+      setFeedback({
+        tone: 'error',
+        text:
           lang === 'en'
-            ? 'Google sign-in window was closed. Click Continue with Google to try again.'
-            : 'Tetingkap log masuk Google ditutup. Klik Teruskan dengan Google untuk cuba semula.',
-        );
-      } else {
-        setNotice(msg);
+            ? 'Password must be at least 6 characters.'
+            : 'Kata laluan mestilah sekurang-kurangnya 6 aksara.',
+      });
+      return;
+    }
+
+    if (mode === 'signup') {
+      const cleanName = fullName.trim();
+      if (!cleanName) {
+        setFeedback({
+          tone: 'error',
+          text: lang === 'en' ? 'Please enter your full name.' : 'Sila masukkan nama penuh anda.',
+        });
+        return;
       }
+      if (password !== confirmPassword) {
+        setFeedback({
+          tone: 'error',
+          text:
+            lang === 'en'
+              ? 'Passwords do not match. Please re-enter carefully.'
+              : 'Kata laluan tidak sepadan. Sila masukkan semula.',
+        });
+        return;
+      }
+    }
+
+    setLoading(true);
+    try {
+      if (mode === 'signup') {
+        const cleanName = fullName.trim();
+        setPendingSignupName(cleanName);
+        const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+        await updateProfile(cred.user, { displayName: cleanName });
+      } else {
+        await signInWithEmailAndPassword(auth, cleanEmail, password);
+      }
+    } catch (err) {
+      setPendingSignupName(null);
+      setFeedback({
+        tone: 'error',
+        text: mapAuthError(err, lang),
+      });
     } finally {
-      setGoogleLoading(false);
+      setLoading(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    setFeedback(null);
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setFeedback({
+        tone: 'error',
+        text:
+          lang === 'en'
+            ? 'Enter your email address above first so we can send a password reset link.'
+            : 'Masukkan alamat emel anda di atas dahulu untuk menerima pautan tetapan semula kata laluan.',
+      });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await sendPasswordResetEmail(auth, cleanEmail);
+      setFeedback({
+        tone: 'success',
+        text:
+          lang === 'en'
+            ? `Password reset email sent to ${cleanEmail}. Check your inbox or spam folder.`
+            : `Emel tetapan semula kata laluan telah dihantar ke ${cleanEmail}. Semak peti masuk atau folder spam anda.`,
+      });
+    } catch (err) {
+      setFeedback({
+        tone: 'error',
+        text: mapAuthError(err, lang),
+      });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -147,7 +275,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
             </div>
           </section>
 
-          {/* Right Column: Login Gate */}
+          {/* Right Column: Standard Email & Password Sign In / Sign Up */}
           <section className="lg:col-span-6 p-8 flex flex-col justify-center bg-surface-container-lowest/85">
             {/* Segmented Tabs */}
             <div
@@ -161,7 +289,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
                 aria-selected={mode === 'signin'}
                 onClick={() => {
                   setMode('signin');
-                  setNotice(null);
+                  setFeedback(null);
                 }}
                 className={`min-h-[44px] rounded-lg text-sm font-semibold transition-all duration-200 whitespace-nowrap ${
                   mode === 'signin'
@@ -177,7 +305,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
                 aria-selected={mode === 'signup'}
                 onClick={() => {
                   setMode('signup');
-                  setNotice(null);
+                  setFeedback(null);
                 }}
                 className={`min-h-[44px] rounded-lg text-sm font-semibold transition-all duration-200 whitespace-nowrap ${
                   mode === 'signup'
@@ -193,84 +321,192 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
               <h2 className="text-[24px] leading-8 tracking-[-0.01em] font-bold text-on-surface">
                 {mode === 'signin' ? t(lang, 'signin_heading') : t(lang, 'signup_heading')}
               </h2>
-              <p className="text-sm leading-5 text-on-surface-variant mt-1.5">
+              <p className="text-sm leading-5 text-on-surface-variant mt-1">
                 {mode === 'signin' ? t(lang, 'signin_sub') : t(lang, 'signup_sub')}
               </p>
             </div>
 
-            {notice && (
-              <div className="mb-5 px-4 py-3 rounded-xl bg-error-container/60 border border-danger/20 text-on-error-container text-xs font-medium flex items-start gap-2 leading-relaxed">
-                <span className="material-symbols-outlined text-[18px] text-danger shrink-0 mt-0.5">
-                  error
+            {feedback && (
+              <div
+                className={`mb-4 px-4 py-3 rounded-xl border text-xs font-medium flex items-start gap-2 leading-relaxed ${
+                  feedback.tone === 'success'
+                    ? 'bg-success/10 border-success/25 text-success'
+                    : 'bg-error-container/60 border-danger/20 text-on-error-container'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[18px] shrink-0 mt-0.5">
+                  {feedback.tone === 'success' ? 'check_circle' : 'error'}
                 </span>
-                <span>{notice}</span>
+                <span>{feedback.text}</span>
               </div>
             )}
 
-            <div className="p-5 rounded-2xl bg-surface-container-low/70 border border-outline-variant/40 flex flex-col gap-4">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-[20px]">cloud_done</span>
-                </div>
+            <form className="space-y-4" onSubmit={handleSubmit}>
+              {mode === 'signup' && (
                 <div>
-                  <p className="text-sm font-semibold text-on-surface">
-                    {lang === 'en'
-                      ? 'Personal Cloud Workspace'
-                      : 'Ruang Kerja Awan Peribadi'}
-                  </p>
-                  <p className="text-xs text-on-surface-variant mt-0.5 leading-relaxed">
-                    {lang === 'en'
-                      ? 'Sign in with your Google account to securely save your expenses, income plan, and split-bill groups.'
-                      : 'Log masuk dengan akaun Google anda untuk menyimpan perbelanjaan, pelan pendapatan, dan kumpulan bil kongsi dengan selamat.'}
-                  </p>
+                  <label
+                    htmlFor="full-name"
+                    className="block text-xs font-semibold text-on-surface mb-1"
+                  >
+                    {t(lang, 'full_name')}
+                  </label>
+                  <div className="relative">
+                    <span className="material-symbols-outlined text-[20px] text-outline absolute left-3 top-1/2 -translate-y-1/2">
+                      person
+                    </span>
+                    <input
+                      id="full-name"
+                      type="text"
+                      required
+                      autoComplete="name"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder={lang === 'en' ? 'e.g. Aiman Hakim' : 'cth. Aiman Hakim'}
+                      className="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-surface-container-lowest/80 border border-outline-variant text-on-surface placeholder:text-outline text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="student-email"
+                  className="block text-xs font-semibold text-on-surface mb-1"
+                >
+                  {t(lang, 'student_email')}
+                </label>
+                <div className="relative">
+                  <span className="material-symbols-outlined text-[20px] text-outline absolute left-3 top-1/2 -translate-y-1/2">
+                    mail
+                  </span>
+                  <input
+                    id="student-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@student.edu.my"
+                    className="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-surface-container-lowest/80 border border-outline-variant text-on-surface placeholder:text-outline text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+                  />
                 </div>
               </div>
 
-              <button
-                type="button"
-                disabled={googleLoading}
-                onClick={handleGoogleSignIn}
-                className="w-full min-h-[48px] px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container active:scale-[0.98] disabled:opacity-60 transition-all duration-200 flex items-center justify-center gap-3 whitespace-nowrap shadow-sm"
-              >
-                {googleLoading ? (
-                  <span className="material-symbols-outlined text-[20px] animate-spin">
-                    progress_activity
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label htmlFor="password" className="block text-xs font-semibold text-on-surface">
+                    {t(lang, 'password')}
+                  </label>
+                  {mode === 'signin' && (
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={handleForgotPassword}
+                      className="text-xs font-semibold text-primary hover:underline disabled:opacity-60"
+                    >
+                      {t(lang, 'forgot_password')}
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <span className="material-symbols-outlined text-[20px] text-outline absolute left-3 top-1/2 -translate-y-1/2">
+                    lock
                   </span>
-                ) : (
-                  <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                    <path
-                      fill="#ffffff"
-                      d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"
+                  <input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={
+                      lang === 'en' ? 'Minimum 6 characters' : 'Minimum 6 aksara'
+                    }
+                    className="w-full min-h-[44px] pl-10 pr-12 rounded-xl bg-surface-container-lowest/80 border border-outline-variant text-on-surface placeholder:text-outline text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Toggle password visibility"
+                    onClick={() => setShowPassword((p) => !p)}
+                    className="w-11 h-11 flex items-center justify-center text-outline hover:text-on-surface absolute right-0 top-1/2 -translate-y-1/2"
+                  >
+                    <span className="material-symbols-outlined text-[20px]">
+                      {showPassword ? 'visibility_off' : 'visibility'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {mode === 'signup' && (
+                <div>
+                  <label
+                    htmlFor="confirm-password"
+                    className="block text-xs font-semibold text-on-surface mb-1"
+                  >
+                    {lang === 'en' ? 'Confirm Password' : 'Sahkan Kata Laluan'}
+                  </label>
+                  <div className="relative">
+                    <span className="material-symbols-outlined text-[20px] text-outline absolute left-3 top-1/2 -translate-y-1/2">
+                      lock_check
+                    </span>
+                    <input
+                      id="confirm-password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder={
+                        lang === 'en' ? 'Re-enter your password' : 'Masukkan semula kata laluan'
+                      }
+                      className="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-surface-container-lowest/80 border border-outline-variant text-on-surface placeholder:text-outline text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
                     />
-                  </svg>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container active:scale-[0.98] disabled:opacity-60 transition-all duration-200 shadow-sm flex items-center justify-center gap-2 whitespace-nowrap"
+              >
+                {loading ? (
+                  <>
+                    <span className="material-symbols-outlined text-[20px] animate-spin">
+                      progress_activity
+                    </span>
+                    <span>
+                      {mode === 'signin'
+                        ? lang === 'en'
+                          ? 'Signing in...'
+                          : 'Sedang log masuk...'
+                        : lang === 'en'
+                          ? 'Creating account...'
+                          : 'Mencipta akaun...'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span>{mode === 'signin' ? t(lang, 'tab_signin') : t(lang, 'tab_signup')}</span>
+                    <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+                  </>
                 )}
-                <span>
-                  {googleLoading
-                    ? lang === 'en'
-                      ? 'Signing in with Google...'
-                      : 'Sedang log masuk dengan Google...'
-                    : mode === 'signin'
-                      ? lang === 'en'
-                        ? 'Sign in with Google'
-                        : 'Log masuk dengan Google'
-                      : lang === 'en'
-                        ? 'Create Account with Google'
-                        : 'Daftar Akaun dengan Google'}
-                </span>
               </button>
-            </div>
+            </form>
 
             <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-on-surface-variant">
               <div className="flex items-center gap-2 p-3 rounded-xl bg-surface-container-low/50">
                 <span className="material-symbols-outlined text-[18px] text-primary">lock</span>
                 <span>
-                  {lang === 'en' ? 'Private & encrypted per user' : 'Peribadi & dilindungi'}
+                  {lang === 'en' ? 'Private per-user cloud data' : 'Data awan peribadi pengguna'}
                 </span>
               </div>
               <div className="flex items-center gap-2 p-3 rounded-xl bg-surface-container-low/50">
                 <span className="material-symbols-outlined text-[18px] text-success">sync</span>
                 <span>
-                  {lang === 'en' ? 'Real-time cloud sync' : 'Segerak awan masa nyata'}
+                  {lang === 'en' ? 'Syncs across your devices' : 'Segerak merentas peranti'}
                 </span>
               </div>
             </div>
