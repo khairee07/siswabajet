@@ -1,13 +1,28 @@
 import React, { useState } from 'react';
 import {
+  AlertCircle,
+  BadgeCheck,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  GraduationCap,
+  Languages,
+  PiggyBank,
+  Receipt,
+  ShieldCheck,
+  Wallet,
+} from 'lucide-react';
+import {
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   updateProfile,
 } from 'firebase/auth';
-import { auth, setPendingSignupName } from '../firebase';
+import { auth, googleProvider, setPendingSignupName } from '../firebase';
 import { t } from '../i18n';
 import type { Language } from '../types';
+import { LegalDocsView, type LegalTab } from './LegalDocsView';
 
 interface AuthViewProps {
   lang: Language;
@@ -41,6 +56,16 @@ function mapAuthError(err: unknown, lang: Language): string {
       ? 'Please enter a valid email address.'
       : 'Sila masukkan alamat emel yang sah.';
   }
+  if (code === 'auth/popup-closed-by-user') {
+    return lang === 'en'
+      ? 'Google sign-in popup was closed before completing.'
+      : 'Tetingkap log masuk Google ditutup sebelum selesai.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return lang === 'en'
+      ? 'This domain is not authorized yet in Firebase Console (Authentication > Settings > Authorized domains).'
+      : 'Domain ini belum dibenarkan di Firebase Console (Authentication > Settings > Authorized domains).';
+  }
   if (code === 'auth/too-many-requests') {
     return lang === 'en'
       ? 'Too many attempts. Please wait a moment and try again.'
@@ -48,8 +73,8 @@ function mapAuthError(err: unknown, lang: Language): string {
   }
   if (code === 'auth/operation-not-allowed') {
     return lang === 'en'
-      ? 'Email/Password sign-in is not enabled yet in Firebase Console (Authentication > Sign-in method > Email/Password).'
-      : 'Log masuk Emel/Kata Laluan belum diaktifkan di Firebase Console (Authentication > Sign-in method > Email/Password).';
+      ? 'This sign-in method is not enabled yet in Firebase Console (Authentication > Sign-in method).'
+      : 'Kaedah log masuk ini belum diaktifkan di Firebase Console (Authentication > Sign-in method).';
   }
   return message;
 }
@@ -62,7 +87,23 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [legalPage, setLegalPage] = useState<LegalTab | null>(null);
   const [feedback, setFeedback] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
+
+  const handleGoogleSignIn = async () => {
+    setFeedback(null);
+    setLoading(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      setFeedback({
+        tone: 'error',
+        text: mapAuthError(err, lang),
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -164,34 +205,39 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-surface via-surface-container-low to-surface-container-high text-on-surface flex flex-col relative overflow-x-hidden">
-      {/* Ambient Background Accents */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden z-0">
-        <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-primary-fixed/40 blur-3xl" />
-        <div className="absolute top-1/2 -right-24 w-80 h-80 rounded-full bg-secondary-fixed/35 blur-3xl" />
-        <div className="absolute -bottom-24 left-1/3 w-96 h-96 rounded-full bg-surface-variant/60 blur-3xl" />
-      </div>
+  if (legalPage) {
+    return (
+      <LegalDocsView
+        lang={lang}
+        initialTab={legalPage}
+        variant="page"
+        onToggleLang={onToggleLang}
+        onClose={() => setLegalPage(null)}
+      />
+    );
+  }
 
+  return (
+    <div className="min-h-screen ambient-canvas text-on-surface flex flex-col relative overflow-x-clip">
       {/* TopAppBar */}
       <header className="sticky top-0 z-40 flex justify-between items-center w-full px-6 py-2.5 bg-surface/80 backdrop-blur-md shadow-sm">
         <div className="flex items-center gap-2">
           <div className="w-10 h-10 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center shadow-sm">
-            <span className="material-symbols-outlined">account_balance_wallet</span>
+            <Wallet size={20} aria-hidden="true" />
           </div>
           <span className="text-[22px] leading-7 tracking-[-0.01em] font-bold text-primary whitespace-nowrap shrink-0">
             {t(lang, 'brand')}
           </span>
         </div>
 
-        <div className="flex items-center">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             aria-label="Switch language"
             onClick={onToggleLang}
-            className="min-h-[44px] px-4 py-1.5 rounded-full bg-surface-container-lowest/80 border border-outline-variant/50 backdrop-blur-md flex items-center gap-1.5 text-xs font-semibold text-on-surface hover:bg-surface-container/60 active:scale-95 transition-all duration-200 shadow-sm whitespace-nowrap shrink-0"
+            className="min-h-[40px] px-3.5 rounded-full glass-card flex items-center gap-1.5 text-xs font-semibold text-on-surface hover:bg-surface-container/60 active:scale-95 transition-all whitespace-nowrap shrink-0"
           >
-            <span className="material-symbols-outlined text-[18px] text-primary">translate</span>
+            <Languages size={15} className="text-primary" aria-hidden="true" />
             <span className={lang === 'bm' ? 'text-primary font-bold' : 'text-on-surface-variant'}>
               BM
             </span>
@@ -205,16 +251,16 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
 
       {/* Main Centered Split-Card Layout */}
       <main className="relative z-10 flex-1 flex items-center justify-center px-6 py-8">
-        <div className="w-full max-w-5xl rounded-2xl bg-surface-container-lowest/80 backdrop-blur-md border border-surface-container-lowest/60 shadow-[0_8px_32px_-4px_rgba(11,28,48,0.08)] overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-          {/* Left Column: Brand Value Proposition & Highlights */}
-          <section className="lg:col-span-6 p-8 flex flex-col justify-between bg-gradient-to-br from-surface-container-low/70 to-surface-container/50">
+        <div className="w-full max-w-5xl rounded-2xl glass-card overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+          {/* Left Column */}
+          <section className="lg:col-span-6 p-8 flex flex-col justify-between bg-surface-container-low/60">
             <div>
               <div className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-primary-fixed/60 text-on-primary-fixed-variant text-xs font-semibold mb-6">
-                <span className="material-symbols-outlined text-[16px]">school</span>
+                <GraduationCap size={15} aria-hidden="true" />
                 <span>{t(lang, 'campus_badge')}</span>
               </div>
 
-              <h1 className="text-[36px] lg:text-[40px] leading-[1.18] tracking-[-0.02em] font-bold text-on-surface mb-4 [text-wrap:balance]">
+              <h1 className="text-[34px] lg:text-[38px] leading-[1.18] tracking-[-0.02em] font-bold text-on-surface mb-4 [text-wrap:balance]">
                 {t(lang, 'auth_headline')}
               </h1>
 
@@ -223,65 +269,50 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
               </p>
 
               <div className="space-y-4">
-                <div className="flex items-start gap-4 p-4 rounded-xl bg-surface-container-lowest/75 border border-surface-container-lowest/80">
+                <div className="flex items-start gap-4 p-4 rounded-xl bg-surface-container-lowest/80 border border-outline-variant/30">
                   <div className="w-10 h-10 shrink-0 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-                    <span className="material-symbols-outlined">savings</span>
+                    <PiggyBank size={20} aria-hidden="true" />
                   </div>
                   <div>
-                    <h2 className="text-[18px] leading-6 font-semibold text-on-surface">
-                      {t(lang, 'feat1_title')}
-                    </h2>
-                    <p className="text-xs leading-[18px] text-on-surface-variant mt-0.5">
-                      {t(lang, 'feat1_desc')}
-                    </p>
+                    <h2 className="text-base font-semibold text-on-surface">{t(lang, 'feat1_title')}</h2>
+                    <p className="text-xs leading-[18px] text-on-surface-variant mt-0.5">{t(lang, 'feat1_desc')}</p>
                   </div>
                 </div>
 
-                <div className="flex items-start gap-4 p-4 rounded-xl bg-surface-container-lowest/75 border border-surface-container-lowest/80">
+                <div className="flex items-start gap-4 p-4 rounded-xl bg-surface-container-lowest/80 border border-outline-variant/30">
                   <div className="w-10 h-10 shrink-0 rounded-xl bg-secondary-container/25 text-secondary flex items-center justify-center">
-                    <span className="material-symbols-outlined">receipt_long</span>
+                    <Receipt size={20} aria-hidden="true" />
                   </div>
                   <div>
-                    <h2 className="text-[18px] leading-6 font-semibold text-on-surface">
-                      {t(lang, 'feat2_title')}
-                    </h2>
-                    <p className="text-xs leading-[18px] text-on-surface-variant mt-0.5">
-                      {t(lang, 'feat2_desc')}
-                    </p>
+                    <h2 className="text-base font-semibold text-on-surface">{t(lang, 'feat2_title')}</h2>
+                    <p className="text-xs leading-[18px] text-on-surface-variant mt-0.5">{t(lang, 'feat2_desc')}</p>
                   </div>
                 </div>
 
-                <div className="flex items-start gap-4 p-4 rounded-xl bg-surface-container-lowest/75 border border-surface-container-lowest/80">
-                  <div className="w-10 h-10 shrink-0 rounded-xl bg-primary-container/15 text-primary-container flex items-center justify-center">
-                    <span className="material-symbols-outlined">shield_lock</span>
+                <div className="flex items-start gap-4 p-4 rounded-xl bg-surface-container-lowest/80 border border-outline-variant/30">
+                  <div className="w-10 h-10 shrink-0 rounded-xl bg-primary-container/15 text-primary flex items-center justify-center">
+                    <ShieldCheck size={20} aria-hidden="true" />
                   </div>
                   <div>
-                    <h2 className="text-[18px] leading-6 font-semibold text-on-surface">
-                      {t(lang, 'feat3_title')}
-                    </h2>
-                    <p className="text-xs leading-[18px] text-on-surface-variant mt-0.5">
-                      {t(lang, 'feat3_desc')}
-                    </p>
+                    <h2 className="text-base font-semibold text-on-surface">{t(lang, 'feat3_title')}</h2>
+                    <p className="text-xs leading-[18px] text-on-surface-variant mt-0.5">{t(lang, 'feat3_desc')}</p>
                   </div>
                 </div>
               </div>
             </div>
 
             <div className="mt-8 pt-4 flex items-center gap-2 text-on-surface-variant text-xs font-semibold">
-              <span className="material-symbols-outlined material-symbols-filled text-[18px] text-success">
-                verified
-              </span>
+              <BadgeCheck size={17} className="text-success shrink-0" aria-hidden="true" />
               <span>{t(lang, 'trusted_note')}</span>
             </div>
           </section>
 
-          {/* Right Column: Standard Email & Password Sign In / Sign Up */}
-          <section className="lg:col-span-6 p-8 flex flex-col justify-center bg-surface-container-lowest/85">
-            {/* Segmented Tabs */}
+          {/* Right Column: Google + Email/Password Sign In / Sign Up */}
+          <section className="lg:col-span-6 p-8 flex flex-col justify-center bg-surface-container-lowest/90">
             <div
               aria-label="Authentication mode"
               role="tablist"
-              className="p-1 rounded-xl bg-surface-container-low border border-outline-variant/40 grid grid-cols-2 gap-1 mb-6"
+              className="p-1 rounded-xl bg-surface-container-low border border-outline-variant/40 grid grid-cols-2 gap-1 mb-5"
             >
               <button
                 type="button"
@@ -291,7 +322,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
                   setMode('signin');
                   setFeedback(null);
                 }}
-                className={`min-h-[44px] rounded-lg text-sm font-semibold transition-all duration-200 whitespace-nowrap ${
+                className={`min-h-[42px] rounded-lg text-sm font-semibold transition-all whitespace-nowrap ${
                   mode === 'signin'
                     ? 'bg-surface-container-lowest text-primary shadow-sm'
                     : 'text-on-surface-variant hover:text-on-surface'
@@ -307,7 +338,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
                   setMode('signup');
                   setFeedback(null);
                 }}
-                className={`min-h-[44px] rounded-lg text-sm font-semibold transition-all duration-200 whitespace-nowrap ${
+                className={`min-h-[42px] rounded-lg text-sm font-semibold transition-all whitespace-nowrap ${
                   mode === 'signup'
                     ? 'bg-surface-container-lowest text-primary shadow-sm'
                     : 'text-on-surface-variant hover:text-on-surface'
@@ -317,13 +348,49 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
               </button>
             </div>
 
-            <div className="mb-6">
-              <h2 className="text-[24px] leading-8 tracking-[-0.01em] font-bold text-on-surface">
+            <div className="mb-5">
+              <h2 className="text-[22px] leading-7 font-bold text-on-surface">
                 {mode === 'signin' ? t(lang, 'signin_heading') : t(lang, 'signup_heading')}
               </h2>
-              <p className="text-sm leading-5 text-on-surface-variant mt-1">
+              <p className="text-sm text-on-surface-variant mt-1">
                 {mode === 'signin' ? t(lang, 'signin_sub') : t(lang, 'signup_sub')}
               </p>
+            </div>
+
+            {/* Continue with Google Button */}
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleGoogleSignIn}
+              className="w-full min-h-[46px] mb-4 rounded-xl bg-surface-container-lowest border border-outline-variant hover:bg-surface-container-low text-on-surface text-sm font-semibold flex items-center justify-center gap-2.5 shadow-sm transition-all active:scale-[0.99] disabled:opacity-60"
+            >
+              <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
+                />
+              </svg>
+              <span>{t(lang, 'continue_google')}</span>
+            </button>
+
+            <div className="relative flex items-center py-1 mb-4">
+              <div className="flex-grow border-t border-outline-variant/50" />
+              <span className="shrink mx-3 text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant">
+                {lang === 'bm' ? 'atau dengan emel' : 'or with email'}
+              </span>
+              <div className="flex-grow border-t border-outline-variant/50" />
             </div>
 
             {feedback && (
@@ -334,62 +401,48 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
                     : 'bg-error-container/60 border-danger/20 text-on-error-container'
                 }`}
               >
-                <span className="material-symbols-outlined text-[18px] shrink-0 mt-0.5">
-                  {feedback.tone === 'success' ? 'check_circle' : 'error'}
-                </span>
+                {feedback.tone === 'success' ? (
+                  <CheckCircle2 size={17} className="shrink-0 mt-0.5" aria-hidden="true" />
+                ) : (
+                  <AlertCircle size={17} className="shrink-0 mt-0.5" aria-hidden="true" />
+                )}
                 <span>{feedback.text}</span>
               </div>
             )}
 
-            <form className="space-y-4" onSubmit={handleSubmit}>
+            <form className="space-y-3.5" onSubmit={handleSubmit}>
               {mode === 'signup' && (
                 <div>
-                  <label
-                    htmlFor="full-name"
-                    className="block text-xs font-semibold text-on-surface mb-1"
-                  >
+                  <label htmlFor="full-name" className="block text-xs font-semibold text-on-surface mb-1">
                     {t(lang, 'full_name')}
                   </label>
-                  <div className="relative">
-                    <span className="material-symbols-outlined text-[20px] text-outline absolute left-3 top-1/2 -translate-y-1/2">
-                      person
-                    </span>
-                    <input
-                      id="full-name"
-                      type="text"
-                      required
-                      autoComplete="name"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder={lang === 'en' ? 'e.g. Aiman Hakim' : 'cth. Aiman Hakim'}
-                      className="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-surface-container-lowest/80 border border-outline-variant text-on-surface placeholder:text-outline text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
-                    />
-                  </div>
+                  <input
+                    id="full-name"
+                    type="text"
+                    required
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder={lang === 'en' ? 'e.g. Aiman Hakim' : 'cth. Aiman Hakim'}
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline text-sm focus:border-primary outline-none"
+                  />
                 </div>
               )}
 
               <div>
-                <label
-                  htmlFor="student-email"
-                  className="block text-xs font-semibold text-on-surface mb-1"
-                >
+                <label htmlFor="student-email" className="block text-xs font-semibold text-on-surface mb-1">
                   {t(lang, 'student_email')}
                 </label>
-                <div className="relative">
-                  <span className="material-symbols-outlined text-[20px] text-outline absolute left-3 top-1/2 -translate-y-1/2">
-                    mail
-                  </span>
-                  <input
-                    id="student-email"
-                    type="email"
-                    required
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@student.edu.my"
-                    className="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-surface-container-lowest/80 border border-outline-variant text-on-surface placeholder:text-outline text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
-                  />
-                </div>
+                <input
+                  id="student-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@student.edu.my"
+                  className="w-full min-h-[44px] px-4 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline text-sm focus:border-primary outline-none"
+                />
               </div>
 
               <div>
@@ -409,9 +462,6 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
                   )}
                 </div>
                 <div className="relative">
-                  <span className="material-symbols-outlined text-[20px] text-outline absolute left-3 top-1/2 -translate-y-1/2">
-                    lock
-                  </span>
                   <input
                     id="password"
                     type={showPassword ? 'text' : 'password'}
@@ -420,10 +470,8 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
                     autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder={
-                      lang === 'en' ? 'Minimum 6 characters' : 'Minimum 6 aksara'
-                    }
-                    className="w-full min-h-[44px] pl-10 pr-12 rounded-xl bg-surface-container-lowest/80 border border-outline-variant text-on-surface placeholder:text-outline text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+                    placeholder={lang === 'en' ? 'Minimum 6 characters' : 'Minimum 6 aksara'}
+                    className="w-full min-h-[44px] pl-4 pr-12 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline text-sm focus:border-primary outline-none"
                   />
                   <button
                     type="button"
@@ -431,88 +479,91 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
                     onClick={() => setShowPassword((p) => !p)}
                     className="w-11 h-11 flex items-center justify-center text-outline hover:text-on-surface absolute right-0 top-1/2 -translate-y-1/2"
                   >
-                    <span className="material-symbols-outlined text-[20px]">
-                      {showPassword ? 'visibility_off' : 'visibility'}
-                    </span>
+                    {showPassword ? (
+                      <EyeOff size={18} aria-hidden="true" />
+                    ) : (
+                      <Eye size={18} aria-hidden="true" />
+                    )}
                   </button>
                 </div>
               </div>
 
               {mode === 'signup' && (
                 <div>
-                  <label
-                    htmlFor="confirm-password"
-                    className="block text-xs font-semibold text-on-surface mb-1"
-                  >
+                  <label htmlFor="confirm-password" className="block text-xs font-semibold text-on-surface mb-1">
                     {lang === 'en' ? 'Confirm Password' : 'Sahkan Kata Laluan'}
                   </label>
-                  <div className="relative">
-                    <span className="material-symbols-outlined text-[20px] text-outline absolute left-3 top-1/2 -translate-y-1/2">
-                      lock_check
-                    </span>
-                    <input
-                      id="confirm-password"
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      minLength={6}
-                      autoComplete="new-password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder={
-                        lang === 'en' ? 'Re-enter your password' : 'Masukkan semula kata laluan'
-                      }
-                      className="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-surface-container-lowest/80 border border-outline-variant text-on-surface placeholder:text-outline text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
-                    />
-                  </div>
+                  <input
+                    id="confirm-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder={lang === 'en' ? 'Re-enter your password' : 'Masukkan semula kata laluan'}
+                    className="w-full min-h-[44px] px-4 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline text-sm focus:border-primary outline-none"
+                  />
                 </div>
               )}
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container active:scale-[0.98] disabled:opacity-60 transition-all duration-200 shadow-sm flex items-center justify-center gap-2 whitespace-nowrap"
+                className="w-full min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container active:scale-[0.98] disabled:opacity-60 transition-all shadow-sm flex items-center justify-center gap-2"
               >
-                {loading ? (
-                  <>
-                    <span className="material-symbols-outlined text-[20px] animate-spin">
-                      progress_activity
-                    </span>
-                    <span>
-                      {mode === 'signin'
-                        ? lang === 'en'
-                          ? 'Signing in...'
-                          : 'Sedang log masuk...'
-                        : lang === 'en'
-                          ? 'Creating account...'
-                          : 'Mencipta akaun...'}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span>{mode === 'signin' ? t(lang, 'tab_signin') : t(lang, 'tab_signup')}</span>
-                    <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-                  </>
-                )}
+                <span>
+                  {loading
+                    ? lang === 'en'
+                      ? 'Please wait...'
+                      : 'Sila tunggu...'
+                    : mode === 'signin'
+                      ? t(lang, 'tab_signin')
+                      : t(lang, 'tab_signup')}
+                </span>
               </button>
             </form>
 
-            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-on-surface-variant">
-              <div className="flex items-center gap-2 p-3 rounded-xl bg-surface-container-low/50">
-                <span className="material-symbols-outlined text-[18px] text-primary">lock</span>
-                <span>
-                  {lang === 'en' ? 'Private per-user cloud data' : 'Data awan peribadi pengguna'}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 p-3 rounded-xl bg-surface-container-low/50">
-                <span className="material-symbols-outlined text-[18px] text-success">sync</span>
-                <span>
-                  {lang === 'en' ? 'Syncs across your devices' : 'Segerak merentas peranti'}
-                </span>
-              </div>
-            </div>
+            <p className="mt-4 text-[11px] text-center text-on-surface-variant leading-relaxed">
+              {lang === 'bm' ? 'Dengan meneruskan, anda bersetuju dengan ' : 'By continuing, you agree to our '}
+              <button
+                type="button"
+                onClick={() => setLegalPage('terms')}
+                className="font-semibold text-primary hover:underline"
+              >
+                {lang === 'bm' ? 'Terma Penggunaan' : 'Terms of Use'}
+              </button>
+              {lang === 'bm' ? ' dan ' : ' and '}
+              <button
+                type="button"
+                onClick={() => setLegalPage('privacy')}
+                className="font-semibold text-primary hover:underline"
+              >
+                {lang === 'bm' ? 'Dasar Privasi' : 'Privacy Policy'}
+              </button>
+              .
+            </p>
           </section>
         </div>
       </main>
+
+      <footer className="relative z-10 pb-6 px-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-on-surface-variant">
+        <span>SiswaBajet · {lang === 'bm' ? 'Tiada iklan atau penjejakan' : 'No ads or tracking'}</span>
+        <button
+          type="button"
+          onClick={() => setLegalPage('privacy')}
+          className="font-semibold text-primary hover:underline"
+        >
+          {lang === 'bm' ? 'Dasar Privasi' : 'Privacy Policy'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setLegalPage('terms')}
+          className="font-semibold text-primary hover:underline"
+        >
+          {lang === 'bm' ? 'Terma Penggunaan' : 'Terms of Use'}
+        </button>
+      </footer>
     </div>
   );
 };

@@ -1,92 +1,292 @@
 import React, { useState } from 'react';
-import { t } from '../i18n';
-import { formatRM } from '../store';
-import type { FixedCommitment, IncomeSource, Language, UserProfile } from '../types';
+import {
+  AlertTriangle,
+  Bell,
+  Check,
+  ChevronRight,
+  Compass,
+  Download,
+  Edit3,
+  FileJson,
+  FileSpreadsheet,
+  FileText,
+  Globe,
+  LogOut,
+  Mail,
+  Plus,
+  Repeat,
+  ShieldCheck,
+  SlidersHorizontal,
+  Tag,
+  Target,
+  Trash2,
+  User,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { t, translateCategory } from '../i18n';
+import {
+  addDaysToDateKey,
+  computeNextMonthlyDateKey,
+  dateKeyToMs,
+  exportExpensesToCsv,
+  exportExpensesToXlsx,
+  formatCycleLabel,
+  formatRM,
+  formatShortDate,
+  getCycleKeyForDate,
+  getMalaysiaDateParts,
+  PAYMENT_METHODS,
+  sanitizeDecimalDraft,
+  SUPPORT_EMAIL,
+  validateAmountInput,
+} from '../store';
+import type {
+  BudgetCycleMode,
+  CategoryBudget,
+  Expense,
+  FixedCommitment,
+  IncomeSource,
+  IncomeSourceType,
+  Language,
+  PaymentMethod,
+  RecurringTransaction,
+  ReminderPreferences,
+  SavingsGoal,
+  ThemeMode,
+  UserProfile,
+} from '../types';
+import { CATEGORY_ICON_OPTIONS, CategoryIcon } from './CategoryIcon';
+import { LegalDocsView, type LegalTab } from './LegalDocsView';
 
 interface BudgetPlanViewProps {
   lang: Language;
+  theme: ThemeMode;
   user: UserProfile;
+  categories: CategoryBudget[];
+  expenses: Expense[];
   incomeSources: IncomeSource[];
   commitments: FixedCommitment[];
-  savingsGoal: number;
-  savedThisMonth: number;
+  recurringItems: RecurringTransaction[];
+  savingsGoals: SavingsGoal[];
   totalIncome: number;
   totalCommitments: number;
   netFreeToSpend: number;
-  hasAnyData: boolean;
+  onToggleLang: () => void;
+  onToggleTheme: () => void;
+  onToggleCarryOver: (enabled: boolean) => void;
+  onToggleBudgetLimits: (enabled: boolean) => void;
+  onToggleDailySafeToSpend: (enabled: boolean) => void;
+  onUpdateBudgetCycle: (mode: BudgetCycleMode, paydayDay?: number) => void;
+  onUpdateReminderPrefs: (prefs: ReminderPreferences) => void;
   onAddIncome: (source: Omit<IncomeSource, 'id'>) => void;
   onDeleteIncome: (id: string) => void;
+  onSaveCategory: (cat: CategoryBudget, isNew: boolean) => void;
+  onDeleteCategory: (id: string) => void;
   onUpdateCommitments: (next: FixedCommitment[]) => void;
-  onUpdateSavings: (goal: number, saved: number) => void;
+  onSaveRecurring: (item: RecurringTransaction, isNew: boolean) => void;
+  onDeleteRecurring: (id: string) => void;
+  onSaveSavingsGoal: (goal: SavingsGoal, isNew: boolean) => void;
+  onDeleteSavingsGoal: (id: string) => void;
   onUpdateProfile: (patch: {
     name: string;
     firstName: string;
     campus: string;
     paydayDay: number;
+    monthlyAllowance: number;
+    carryOverEnabled: boolean;
   }) => void;
-  onLoadSampleData: () => Promise<void>;
-  onClearAllData: () => Promise<void>;
+  onDownloadAllData: () => void;
+  onStartGuidedTour: () => void;
+  onDeleteAccount: () => Promise<void>;
   onSignOut: () => void;
+  onShowToast?: (msg: string) => void;
 }
+
+type SettingsTab = 'budget' | 'categories' | 'account';
+
+const COLOR_SWATCHES = ['#00685f', '#008378', '#fea619', '#924628', '#2563eb', '#7c3aed', '#e11d48', '#475569'];
+
+const SwitchRow: React.FC<{
+  id: string;
+  label: string;
+  description?: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}> = ({ id, label, description, checked, onChange }) => (
+  <div className="min-h-[52px] py-3 flex items-center justify-between gap-4">
+    <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer select-none">
+      <span className="block text-sm font-semibold text-on-surface leading-snug">{label}</span>
+      {description && (
+        <span className="block text-xs text-on-surface-variant leading-relaxed mt-0.5">
+          {description}
+        </span>
+      )}
+    </label>
+    <button
+      id={id}
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+        checked
+          ? 'bg-primary border-primary'
+          : 'bg-surface-container-high border-outline-variant/60'
+      }`}
+    >
+      <span
+        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
+          checked ? 'translate-x-6' : 'translate-x-1'
+        }`}
+      />
+    </button>
+  </div>
+);
 
 export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
   lang,
+  theme,
   user,
+  categories,
+  expenses,
   incomeSources,
   commitments,
-  savingsGoal,
-  savedThisMonth,
+  recurringItems,
+  savingsGoals,
   totalIncome,
   totalCommitments,
   netFreeToSpend,
-  hasAnyData,
+  onToggleLang,
+  onToggleTheme,
+  onToggleCarryOver,
+  onToggleBudgetLimits,
+  onToggleDailySafeToSpend,
+  onUpdateBudgetCycle,
+  onUpdateReminderPrefs,
   onAddIncome,
   onDeleteIncome,
+  onSaveCategory,
+  onDeleteCategory,
   onUpdateCommitments,
-  onUpdateSavings,
+  onSaveRecurring,
+  onDeleteRecurring,
+  onSaveSavingsGoal,
+  onDeleteSavingsGoal,
   onUpdateProfile,
-  onLoadSampleData,
-  onClearAllData,
+  onDownloadAllData,
+  onStartGuidedTour,
+  onDeleteAccount,
   onSignOut,
+  onShowToast,
 }) => {
+  const today = getMalaysiaDateParts();
+  const budgetLimitsEnabled = user.budgetLimitsEnabled !== false;
+  const dailySafeToSpendEnabled = user.dailySafeToSpendEnabled !== false;
+
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('budget');
+
+  // Add Income modal (amount starts empty)
   const [addIncomeOpen, setAddIncomeOpen] = useState(false);
   const [incName, setIncName] = useState('');
   const [incAmount, setIncAmount] = useState('');
+  const [incType, setIncType] = useState<IncomeSourceType>('allowance');
+  const [incRecurring, setIncRecurring] = useState(true);
   const [incSmoothed, setIncSmoothed] = useState(false);
   const [incSemMonths, setIncSemMonths] = useState('4');
+  const [incDateKey, setIncDateKey] = useState(today.dateKey);
+  const [incError, setIncError] = useState<string | null>(null);
 
+  // Category modal (add or edit budget)
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [editingCat, setEditingCat] = useState<CategoryBudget | null>(null);
+  const [catName, setCatName] = useState('');
+  const [catBudget, setCatBudget] = useState('');
+  const [catIcon, setCatIcon] = useState<string>('tag');
+  const [catColor, setCatColor] = useState('#00685f');
+  const [catError, setCatError] = useState<string | null>(null);
+
+  // Commitments modal
   const [editCommitmentsOpen, setEditCommitmentsOpen] = useState(false);
   const [draftCommitments, setDraftCommitments] = useState<FixedCommitment[]>(commitments);
   const [newComName, setNewComName] = useState('');
   const [newComAmount, setNewComAmount] = useState('');
 
-  const [editSavingsOpen, setEditSavingsOpen] = useState(false);
-  const [draftGoal, setDraftGoal] = useState(String(savingsGoal));
-  const [draftSaved, setDraftSaved] = useState(String(savedThisMonth));
+  // Recurring Transactions modal
+  const [recModalOpen, setRecModalOpen] = useState(false);
+  const [recKind, setRecKind] = useState<'expense' | 'income'>('expense');
+  const [recTitle, setRecTitle] = useState('');
+  const [recAmount, setRecAmount] = useState('');
+  const [recCat, setRecCat] = useState(categories[0]?.name || 'Sewa');
+  const [recPm, setRecPm] = useState<PaymentMethod>('Bank');
+  const [recFreq, setRecFreq] = useState<'weekly' | 'monthly'>('monthly');
+  const [recNextDate, setRecNextDate] = useState(today.dateKey);
+  const [recError, setRecError] = useState<string | null>(null);
 
+  // Savings Goals modal (create + top-up)
+  const [goalModalOpen, setGoalModalOpen] = useState(false);
+  const [goalTitle, setGoalTitle] = useState('');
+  const [goalTarget, setGoalTarget] = useState('');
+  const [goalDate, setGoalDate] = useState('');
+  const [goalError, setGoalError] = useState<string | null>(null);
+
+  const [topUpGoal, setTopUpGoal] = useState<SavingsGoal | null>(null);
+  const [topUpAmount, setTopUpAmount] = useState('');
+  const [topUpError, setTopUpError] = useState<string | null>(null);
+
+  // Profile modal
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [draftName, setDraftName] = useState(user.name);
   const [draftCampus, setDraftCampus] = useState(user.campus);
   const [draftPayday, setDraftPayday] = useState(String(user.paydayDay || 1));
+  const [draftAllowance, setDraftAllowance] = useState(
+    user.monthlyAllowance > 0 ? user.monthlyAllowance.toFixed(2) : '',
+  );
+  const [draftCarryOver, setDraftCarryOver] = useState(user.carryOverEnabled);
 
-  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
-  const [dataBusy, setDataBusy] = useState(false);
+  // Delete Account confirmation, Legal modal & Data & Help feedback
+  const [deleteAcctOpen, setDeleteAcctOpen] = useState(false);
+  const [deletingAcct, setDeletingAcct] = useState(false);
+  const [deleteAcctError, setDeleteAcctError] = useState<string | null>(null);
+  const [legalTabOpen, setLegalTabOpen] = useState<LegalTab | null>(null);
+  const [completedExport, setCompletedExport] = useState<'xlsx' | 'csv' | 'json' | null>(null);
 
-  const savingsPct = savingsGoal > 0 ? Math.min(100, Math.round((savedThisMonth / savingsGoal) * 100)) : 0;
+  const markExportDone = (kind: 'xlsx' | 'csv' | 'json') => {
+    setCompletedExport(kind);
+    window.setTimeout(() => {
+      setCompletedExport((prev) => (prev === kind ? null : prev));
+    }, 2200);
+  };
 
   const handleSaveIncome = (e: React.FormEvent) => {
     e.preventDefault();
-    const raw = Number.parseFloat(incAmount);
-    if (!incName.trim() || !Number.isFinite(raw) || raw <= 0) return;
+    setIncError(null);
+    if (!incName.trim()) {
+      setIncError(lang === 'bm' ? 'Masukkan nama sumber.' : 'Enter a source name.');
+      return;
+    }
+    const check = validateAmountInput(incAmount, lang);
+    if (!check.valid) {
+      setIncError(check.error || null);
+      return;
+    }
     const months = Math.max(1, Math.min(12, Number.parseInt(incSemMonths, 10) || 4));
-    const monthlyAmount = incSmoothed ? Math.round((raw / months) * 100) / 100 : raw;
+    const monthlyAmount = incSmoothed
+      ? Math.round((check.value / months) * 100) / 100
+      : check.value;
+    const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(incDateKey) ? incDateKey : today.dateKey;
     onAddIncome({
       name: incName.trim(),
       monthlyAmount,
+      sourceType: incType,
       icon: incSmoothed ? 'school' : 'payments',
+      isRecurring: incRecurring,
       isSemesterSmoothed: incSmoothed,
-      semesterTotal: incSmoothed ? raw : undefined,
+      semesterTotal: incSmoothed ? check.value : undefined,
       semesterMonths: incSmoothed ? months : undefined,
+      dateMs: dateKeyToMs(cleanDate),
+      dateKey: cleanDate,
+      monthKey: incRecurring ? 'recurring' : cleanDate.slice(0, 7),
     });
     setIncName('');
     setIncAmount('');
@@ -94,534 +294,1464 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
     setAddIncomeOpen(false);
   };
 
+  const openCategoryModal = (cat?: CategoryBudget) => {
+    setCatError(null);
+    if (cat) {
+      setEditingCat(cat);
+      setCatName(cat.name);
+      setCatBudget(cat.monthlyBudget > 0 ? cat.monthlyBudget.toFixed(2) : '');
+      setCatIcon(cat.icon);
+      setCatColor(cat.color);
+    } else {
+      setEditingCat(null);
+      setCatName('');
+      setCatBudget('');
+      setCatIcon('tag');
+      setCatColor('#00685f');
+    }
+    setCatModalOpen(true);
+  };
+
+  const handleSaveCategorySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setCatError(null);
+    if (!catName.trim()) {
+      setCatError(lang === 'bm' ? 'Masukkan nama kategori.' : 'Enter a category name.');
+      return;
+    }
+    let parsedBudget = editingCat?.monthlyBudget ?? 0;
+    if (budgetLimitsEnabled) {
+      parsedBudget = 0;
+      if (catBudget.trim()) {
+        const check = validateAmountInput(catBudget, lang, { allowZero: true });
+        if (!check.valid) {
+          setCatError(check.error || null);
+          return;
+        }
+        parsedBudget = check.value;
+      }
+    }
+    const isNew = !editingCat;
+    const cat: CategoryBudget = editingCat
+      ? {
+          ...editingCat,
+          name: editingCat.isDefault ? editingCat.name : catName.trim(),
+          nameBm: editingCat.isDefault ? editingCat.nameBm : catName.trim(),
+          icon: catIcon,
+          color: catColor,
+          monthlyBudget: parsedBudget,
+        }
+      : {
+          id: `cat-${Date.now()}`,
+          name: catName.trim(),
+          nameBm: catName.trim(),
+          icon: catIcon,
+          color: catColor,
+          monthlyBudget: parsedBudget,
+          isDefault: false,
+          order: categories.length,
+        };
+    onSaveCategory(cat, isNew);
+    setCatModalOpen(false);
+  };
+
+  const handleSaveRecurringSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setRecError(null);
+    if (!recTitle.trim()) {
+      setRecError(lang === 'bm' ? 'Masukkan tajuk transaksi berulang.' : 'Enter a title.');
+      return;
+    }
+    const check = validateAmountInput(recAmount, lang);
+    if (!check.valid) {
+      setRecError(check.error || null);
+      return;
+    }
+    const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(recNextDate) ? recNextDate : today.dateKey;
+    const dayOfMonth = Number(cleanDate.slice(8, 10)) || 1;
+    const dt = new Date(dateKeyToMs(cleanDate));
+    const dayOfWeek = dt.getUTCDay();
+    onSaveRecurring(
+      {
+        id: `rec-${Date.now()}`,
+        kind: recKind,
+        title: recTitle.trim(),
+        amount: check.value,
+        category: recKind === 'income' ? 'Income' : recCat,
+        paymentMethod: recPm,
+        frequency: recFreq,
+        dayOfMonth,
+        dayOfWeek,
+        nextDueDateKey: cleanDate,
+        lastGeneratedDateKey: '',
+        active: true,
+      },
+      true,
+    );
+    setRecTitle('');
+    setRecAmount('');
+    setRecModalOpen(false);
+  };
+
+  const handleSaveGoalSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setGoalError(null);
+    if (!goalTitle.trim()) {
+      setGoalError(lang === 'bm' ? 'Masukkan nama sasaran.' : 'Enter a goal title.');
+      return;
+    }
+    const check = validateAmountInput(goalTarget, lang, { max: 1000000 });
+    if (!check.valid) {
+      setGoalError(check.error || null);
+      return;
+    }
+    onSaveSavingsGoal(
+      {
+        id: `goal-${Date.now()}`,
+        title: goalTitle.trim(),
+        targetAmount: check.value,
+        currentAmount: 0,
+        targetDateKey: goalDate,
+        icon: 'target',
+      },
+      true,
+    );
+    setGoalTitle('');
+    setGoalTarget('');
+    setGoalDate('');
+    setGoalModalOpen(false);
+  };
+
+  const handleTopUpSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!topUpGoal) return;
+    setTopUpError(null);
+    const check = validateAmountInput(topUpAmount, lang, { max: 1000000 });
+    if (!check.valid) {
+      setTopUpError(check.error || null);
+      return;
+    }
+    onSaveSavingsGoal(
+      {
+        ...topUpGoal,
+        currentAmount: Math.round((topUpGoal.currentAmount + check.value) * 100) / 100,
+      },
+      false,
+    );
+    setTopUpAmount('');
+    setTopUpGoal(null);
+  };
+
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanName = draftName.trim().slice(0, 80) || user.name;
     const firstName = cleanName.split(/\s+/)[0]?.slice(0, 40) || 'Siswa';
     const cleanCampus = draftCampus.trim().slice(0, 80) || 'UiTM Shah Alam';
-    const paydayDay = Math.max(1, Math.min(28, Number.parseInt(draftPayday, 10) || 1));
+    const paydayDay = Math.max(1, Math.min(31, Number.parseInt(draftPayday, 10) || 1));
+    const parsedAllowance = draftAllowance.trim()
+      ? Math.max(0, Number.parseFloat(draftAllowance) || 0)
+      : 0;
     onUpdateProfile({
       name: cleanName,
       firstName,
       campus: cleanCampus,
       paydayDay,
+      monthlyAllowance: parsedAllowance,
+      carryOverEnabled: draftCarryOver,
     });
     setEditProfileOpen(false);
   };
 
+  const isPaydayMode = user.budgetCycleMode === 'payday';
+  const currentCyclePreview = formatCycleLabel(
+    getCycleKeyForDate(today.dateKey, 'payday', user.paydayDay || 1),
+    'payday',
+    user.paydayDay || 1,
+    lang,
+  );
+
+  const allReminderItems: Array<{ key: keyof ReminderPreferences; en: string; bm: string }> = [
+    {
+      key: 'budget80',
+      en: isPaydayMode ? '80% of cycle budget used' : '80% of monthly budget used',
+      bm: isPaydayMode ? '80% bajet kitaran digunakan' : '80% bajet bulanan digunakan',
+    },
+    {
+      key: 'overDailyLimit',
+      en: 'Over daily safe-to-spend limit',
+      bm: 'Melebihi had harian selamat',
+    },
+    {
+      key: 'monthEnd3Days',
+      en: isPaydayMode ? 'Payday in 3 days' : 'Month ending in 3 days',
+      bm: isPaydayMode ? 'Hari gaji dalam 3 hari' : 'Hujung bulan dalam 3 hari',
+    },
+    {
+      key: 'unpaidSplitBill',
+      en: 'Unpaid split-bill reminders',
+      bm: 'Peringatan bil kongsi belum selesai',
+    },
+    {
+      key: 'recurringTomorrow',
+      en: 'Recurring bill due tomorrow',
+      bm: 'Bil berulang esok',
+    },
+  ];
+
+  const visibleReminderItems = allReminderItems.filter((item) => {
+    if (item.key === 'budget80' && !budgetLimitsEnabled) return false;
+    if (item.key === 'overDailyLimit' && !dailySafeToSpendEnabled) return false;
+    return true;
+  });
+
+  const userInitials =
+    user.name
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0].toUpperCase())
+      .join('') || 'SB';
+
+  const tabOptions: Array<{ id: SettingsTab; en: string; bm: string; icon: React.ReactNode }> = [
+    {
+      id: 'budget',
+      en: 'Budget & Limits',
+      bm: 'Bajet & Had',
+      icon: <SlidersHorizontal size={15} />,
+    },
+    {
+      id: 'categories',
+      en: 'Categories & Goals',
+      bm: 'Kategori & Tabung',
+      icon: <Tag size={15} />,
+    },
+    {
+      id: 'account',
+      en: 'Account & App',
+      bm: 'Akaun & Pilihan',
+      icon: <User size={15} />,
+    },
+  ];
+
   return (
-    <>
-      {/* Page Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4 flex-wrap">
-          <h1 className="text-[28px] leading-9 tracking-[-0.015em] font-bold text-on-surface">
-            {t(lang, 'income_budget')}
-          </h1>
-          <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-surface-container-lowest/80 border border-outline-variant/40 text-xs font-semibold text-on-surface-variant shadow-sm">
-            <span className="material-symbols-outlined text-[16px] text-primary">
-              calendar_today
-            </span>
-            {lang === 'en'
-              ? `Payday Cycle · Day ${user.paydayDay || 1}`
-              : `Kitaran Gaji · Hari ke-${user.paydayDay || 1}`}
-          </span>
-        </div>
+    <div className="flex flex-col gap-5">
+      {/* Compact Header */}
+      <header className="flex flex-col gap-1">
+        <h1 className="text-[26px] sm:text-[28px] leading-tight tracking-[-0.015em] font-bold text-on-surface">
+          {t(lang, 'income_budget')}
+        </h1>
+        <p className="text-xs text-on-surface-variant">
+          {user.name} · {user.campus}
+        </p>
+      </header>
+
+      {/* Clean 3-Tab Segmented Switcher */}
+      <div
+        role="tablist"
+        aria-label={lang === 'bm' ? 'Bahagian Tetapan' : 'Settings Sections'}
+        className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-surface-container-low border border-outline-variant/40"
+      >
+        {tabOptions.map((tab) => {
+          const active = settingsTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setSettingsTab(tab.id)}
+              className={`min-h-[44px] px-2 sm:px-3 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 min-w-0 ${
+                active
+                  ? 'bg-primary text-on-primary shadow-sm'
+                  : 'text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              <span className="shrink-0">{tab.icon}</span>
+              <span className="truncate">{lang === 'bm' ? tab.bm : tab.en}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Full-Width Monthly Net Free-to-Spend Banner */}
-      <section className="glass-card rounded-2xl p-6 relative overflow-hidden">
-        <div className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-primary-fixed/30 blur-2xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-on-surface-variant">
-                {t(lang, 'monthly_net_free')}
-              </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-success/15 text-success text-xs font-semibold">
-                <span className="material-symbols-outlined material-symbols-filled text-[15px]">
-                  check_circle
-                </span>
-                {t(lang, 'on_track')}
-              </span>
-            </div>
-            <div className="text-[40px] leading-[48px] font-bold text-primary tabular-nums">
-              {formatRM(netFreeToSpend)}
-            </div>
-          </div>
-
-          {/* Formula Breakdown */}
-          <div className="flex flex-wrap items-center gap-2.5 bg-surface-container-low/70 px-4 py-2.5 rounded-xl border border-outline-variant/30">
-            <div className="flex flex-col">
-              <span className="text-[11px] font-medium text-on-surface-variant">
-                {t(lang, 'income')}
-              </span>
-              <span className="text-sm font-semibold text-on-surface tabular-nums">
-                {formatRM(totalIncome)}
-              </span>
-            </div>
-            <span className="text-[18px] font-semibold text-on-surface-variant px-1">−</span>
-            <div className="flex flex-col">
-              <span className="text-[11px] font-medium text-on-surface-variant">
-                {t(lang, 'commitments')}
-              </span>
-              <span className="text-sm font-semibold text-on-surface tabular-nums">
-                {formatRM(totalCommitments)}
-              </span>
-            </div>
-            <span className="text-[18px] font-semibold text-on-surface-variant px-1">−</span>
-            <div className="flex flex-col">
-              <span className="text-[11px] font-medium text-on-surface-variant">
-                {lang === 'en' ? 'Savings' : 'Simpanan'}
-              </span>
-              <span className="text-sm font-semibold text-on-surface tabular-nums">
-                {formatRM(savingsGoal)}
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Two-Column Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        {/* Left Column: Income Sources Card */}
-        <section className="glass-card rounded-2xl p-6 flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-[18px] leading-6 font-semibold text-on-surface">
-                {t(lang, 'income_sources')}
+      {/* TAB 1: BUDGET & LIMITS */}
+      {settingsTab === 'budget' && (
+        <div className="flex flex-col gap-5">
+          {/* Tracking Options (Optional Daily Safe-to-Spend, Budget Limits, Carry-over, Cycle) */}
+          <section className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col gap-2">
+            <div className="mb-1">
+              <h2 className="text-base font-bold text-on-surface">
+                {lang === 'bm' ? 'Pilihan Penjejakan Bajet' : 'Budget & Tracking Options'}
               </h2>
-              <p className="text-sm text-on-surface-variant tabular-nums">
-                Total {formatRM(totalIncome)}/{lang === 'en' ? 'month' : 'bulan'}
+              <p className="text-xs text-on-surface-variant mt-0.5">
+                {lang === 'bm'
+                  ? 'Hidupkan ciri yang anda perlukan sahaja — semuanya pilihan anda.'
+                  : 'Choose which tracking guides appear on your dashboard and charts.'}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setAddIncomeOpen(true)}
-              className="inline-flex items-center gap-1 px-4 py-2 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container active:scale-95 transition-all duration-200 min-h-[44px] shadow-sm whitespace-nowrap"
-            >
-              <span className="material-symbols-outlined text-[18px]">add</span>
-              <span>{t(lang, 'add')}</span>
-            </button>
-          </div>
 
-          {incomeSources.length === 0 ? (
-            <div className="py-6 px-4 rounded-xl bg-surface-container-low/60 border border-dashed border-outline-variant text-center">
-              <p className="text-xs text-on-surface-variant">
-                {lang === 'en'
-                  ? 'No income sources added yet. Tap Add to enter PTPTN, scholarship, or family allowance.'
-                  : 'Tiada sumber pendapatan lagi. Tekan Tambah untuk masukkan PTPTN, biasiswa, atau elaun.'}
-              </p>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2.5">
-              {incomeSources.map((src) => (
-                <div
-                  key={src.id}
-                  className="p-4 rounded-xl bg-surface-container-lowest/75 border border-outline-variant/30 flex flex-col gap-2"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                          src.isSemesterSmoothed
-                            ? 'bg-primary-fixed/60 text-on-primary-fixed-variant'
-                            : 'bg-secondary-fixed/70 text-on-secondary-fixed-variant'
-                        }`}
-                      >
-                        <span className="material-symbols-outlined text-[20px]">{src.icon}</span>
-                      </div>
-                      <span className="text-sm font-semibold text-on-surface truncate">
-                        {src.name}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-sm font-semibold text-on-surface tabular-nums">
-                        {formatRM(src.monthlyAmount)}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`Remove ${src.name}`}
-                        onClick={() => onDeleteIncome(src.id)}
-                        className="w-8 h-8 rounded-lg text-outline hover:text-danger hover:bg-error-container/50 flex items-center justify-center"
-                      >
-                        <span className="material-symbols-outlined text-[16px]">delete</span>
-                      </button>
-                    </div>
-                  </div>
+            <div className="divide-y divide-outline-variant/25">
+              <SwitchRow
+                id="toggle-daily-safe"
+                label={lang === 'bm' ? 'Had Harian Selamat' : 'Daily Safe-to-Spend'}
+                description={
+                  lang === 'bm'
+                    ? 'Papar baki selamat dibelanja setiap hari & garis had pada graf.'
+                    : 'Show daily spending allowance on dashboard & limit line on charts.'
+                }
+                checked={dailySafeToSpendEnabled}
+                onChange={onToggleDailySafeToSpend}
+              />
 
-                  {src.isSemesterSmoothed && src.semesterTotal && src.semesterMonths ? (
-                    <div className="pl-12">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container-low text-on-primary-fixed-variant text-[11px] font-medium tabular-nums">
-                        <span className="material-symbols-outlined text-[14px]">autorenew</span>
-                        {formatRM(src.semesterTotal)} / semester · Smoothed {src.semesterMonths} mo ={' '}
-                        {formatRM(src.monthlyAmount)}/mo
-                      </span>
-                    </div>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+              <SwitchRow
+                id="toggle-budget-limits"
+                label={lang === 'bm' ? 'Had Bajet Kategori' : 'Category Budget Limits'}
+                description={
+                  lang === 'bm'
+                    ? 'Tetapkan had bulanan bagi setiap kategori & terima amaran pada 80%.'
+                    : 'Track monthly caps per category and show 80% usage warnings.'
+                }
+                checked={budgetLimitsEnabled}
+                onChange={onToggleBudgetLimits}
+              />
 
-        {/* Right Column: Fixed Commitments + Savings Goal */}
-        <div className="flex flex-col gap-6">
-          {/* Fixed Commitments Card */}
-          <section className="glass-card rounded-2xl p-6 flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-[18px] leading-6 font-semibold text-on-surface">
-                  {t(lang, 'fixed_commitments')}
-                </h2>
-                <p className="text-sm text-on-surface-variant tabular-nums">
-                  Total {formatRM(totalCommitments)}/{lang === 'en' ? 'month' : 'bulan'}
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Edit Fixed Commitments"
-                onClick={() => {
-                  setDraftCommitments(commitments);
-                  setEditCommitmentsOpen(true);
-                }}
-                className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-surface-container-lowest/80 border border-outline-variant/40 text-primary hover:bg-surface-container/60 active:scale-95 transition-all duration-200"
-              >
-                <span className="material-symbols-outlined text-[20px]">edit</span>
-              </button>
-            </div>
+              <SwitchRow
+                id="toggle-carry-over"
+                label={
+                  lang === 'bm'
+                    ? isPaydayMode
+                      ? 'Bawa Baki Kitaran Lepas'
+                      : 'Bawa Baki Bulan Lepas'
+                    : isPaydayMode
+                      ? 'Carry Over Unspent Cycle Balance'
+                      : 'Carry Over Unspent Balance'
+                }
+                description={
+                  lang === 'bm'
+                    ? 'Tambah baki yang tidak digunakan ke tempoh seterusnya secara automatik.'
+                    : 'Roll unspent positive balance forward into your next budget period.'
+                }
+                checked={user.carryOverEnabled}
+                onChange={onToggleCarryOver}
+              />
 
-            {commitments.length === 0 ? (
-              <div className="py-5 px-4 rounded-xl bg-surface-container-low/60 border border-dashed border-outline-variant text-center">
-                <p className="text-xs text-on-surface-variant">
-                  {lang === 'en'
-                    ? 'No fixed commitments yet. Tap edit to add rent, WiFi, or phone bills.'
-                    : 'Tiada komitmen tetap lagi. Tekan sunting untuk tambah sewa, WiFi, atau bil telefon.'}
-                </p>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {commitments.map((c) => (
-                  <div
-                    key={c.id}
-                    className="py-2.5 px-4 rounded-xl bg-surface-container-lowest/75 border border-outline-variant/30 flex items-center justify-between gap-2 min-h-[52px]"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className={`material-symbols-outlined text-[20px] ${c.iconColorClass}`}>
-                        {c.icon}
-                      </span>
-                      <span className="text-sm text-on-surface font-medium truncate">{c.name}</span>
-                    </div>
-                    <span className="text-sm font-semibold text-on-surface tabular-nums shrink-0">
-                      {formatRM(c.amount)}
+              {/* Budget Cycle Mode */}
+              <div className="py-3.5 flex flex-col gap-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div>
+                    <span className="block text-sm font-semibold text-on-surface">
+                      {lang === 'bm' ? 'Mod Kitaran Bajet' : 'Budget Cycle'}
+                    </span>
+                    <span className="block text-xs text-on-surface-variant mt-0.5">
+                      {lang === 'bm'
+                        ? 'Ikut bulan kalendar atau tarikh masuk elaun/gaji.'
+                        : 'Track by calendar month or from one payday to the next.'}
                     </span>
                   </div>
-                ))}
+                  <div
+                    role="group"
+                    aria-label={lang === 'bm' ? 'Mod Kitaran Bajet' : 'Budget Cycle Mode'}
+                    className="grid grid-cols-2 sm:inline-flex p-1 rounded-xl bg-surface-container-low border border-outline-variant/40 gap-1"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={!isPaydayMode}
+                      onClick={() => onUpdateBudgetCycle('calendar')}
+                      className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold transition-all ${
+                        !isPaydayMode
+                          ? 'bg-primary text-on-primary shadow-sm'
+                          : 'text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      {lang === 'bm' ? 'Bulan kalendar' : 'Calendar month'}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={isPaydayMode}
+                      onClick={() => onUpdateBudgetCycle('payday', user.paydayDay || 15)}
+                      className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold transition-all ${
+                        isPaydayMode
+                          ? 'bg-primary text-on-primary shadow-sm'
+                          : 'text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      {lang === 'bm' ? 'Kitaran hari gaji' : 'Payday cycle'}
+                    </button>
+                  </div>
+                </div>
+
+                {isPaydayMode && (
+                  <div className="p-3 rounded-xl bg-surface-container-low/75 border border-outline-variant/30 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <label
+                        htmlFor="payday-day-select"
+                        className="block text-xs font-semibold text-on-surface"
+                      >
+                        {lang === 'bm' ? 'Tarikh Gaji / Elaun Masuk' : 'Payday / Allowance Day'}
+                      </label>
+                      <p className="text-[11px] text-on-surface-variant truncate mt-0.5">
+                        {lang === 'bm' ? 'Kitaran semasa:' : 'Current cycle:'}{' '}
+                        <span className="font-semibold text-primary">{currentCyclePreview}</span>
+                      </p>
+                    </div>
+                    <select
+                      id="payday-day-select"
+                      value={user.paydayDay || 1}
+                      onChange={(e) =>
+                        onUpdateBudgetCycle('payday', Number.parseInt(e.target.value, 10) || 1)
+                      }
+                      className="min-h-[40px] px-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-xs font-bold text-on-surface tabular-nums"
+                    >
+                      {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                        <option key={d} value={d}>
+                          {lang === 'bm' ? `Hari ke-${d}` : `Day ${d}`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
-            )}
+            </div>
           </section>
 
-          {/* Savings Goal Card */}
-          <section className="glass-card rounded-2xl p-6 flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-success/15 text-success flex items-center justify-center shrink-0">
-                  <span className="material-symbols-outlined text-[20px]">savings</span>
-                </div>
+          {/* Compact Net Free-to-Spend Summary */}
+          <section className="glass-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <span className="text-xs font-semibold text-on-surface-variant">
+                {t(lang, 'monthly_net_free')}
+              </span>
+              <div className="text-[30px] sm:text-[34px] leading-tight font-bold text-primary tabular-nums mt-0.5">
+                {formatRM(netFreeToSpend)}
+              </div>
+            </div>
+            <div className="flex items-center justify-between sm:justify-start gap-4 bg-surface-container-low/70 px-4 py-3 rounded-xl border border-outline-variant/30 text-xs">
+              <div>
+                <p className="text-on-surface-variant">{t(lang, 'income')}</p>
+                <p className="text-sm font-bold text-on-surface tabular-nums">
+                  {formatRM(totalIncome)}
+                </p>
+              </div>
+              <span className="text-base font-bold text-outline">−</span>
+              <div>
+                <p className="text-on-surface-variant">{t(lang, 'commitments')}</p>
+                <p className="text-sm font-bold text-on-surface tabular-nums">
+                  {formatRM(totalCommitments)}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* Income Sources & Fixed Commitments */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+            {/* Income Sources */}
+            <section className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-[18px] leading-6 font-semibold text-on-surface">
-                    {t(lang, 'savings_goal')}
-                  </h2>
-                  <p className="text-sm text-on-surface-variant tabular-nums">
-                    {formatRM(savingsGoal)}/{lang === 'en' ? 'month' : 'bulan'}
+                  <h2 className="text-base font-bold text-on-surface">{t(lang, 'income_sources')}</h2>
+                  <p className="text-xs text-on-surface-variant tabular-nums">
+                    {lang === 'bm' ? 'Jumlah' : 'Total'} {formatRM(totalIncome)}/
+                    {lang === 'en' ? 'month' : 'bulan'}
                   </p>
                 </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="px-2.5 py-1 rounded-full bg-success/15 text-success text-xs font-semibold tabular-nums">
-                  {savingsPct}%
-                </span>
                 <button
                   type="button"
                   onClick={() => {
-                    setDraftGoal(String(savingsGoal));
-                    setDraftSaved(String(savedThisMonth));
-                    setEditSavingsOpen(true);
+                    setIncName('');
+                    setIncAmount('');
+                    setIncError(null);
+                    setIncDateKey(today.dateKey);
+                    setAddIncomeOpen(true);
                   }}
-                  className="w-9 h-9 rounded-xl bg-surface-container-lowest/80 border border-outline-variant/40 text-primary flex items-center justify-center hover:bg-surface-container"
-                  aria-label="Edit Savings Goal"
+                  className="min-h-[40px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1"
                 >
-                  <span className="material-symbols-outlined text-[18px]">edit</span>
+                  <Plus size={15} />
+                  <span>{t(lang, 'add')}</span>
                 </button>
               </div>
+
+              {user.monthlyAllowance > 0 && incomeSources.every((s) => !s.isRecurring) && (
+                <div className="p-3 rounded-xl bg-primary-fixed/30 border border-primary/20 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-on-surface">
+                    {lang === 'bm' ? 'Elaun Bulanan Asas' : 'Base Monthly Allowance'}
+                  </span>
+                  <span className="font-bold text-primary tabular-nums">
+                    {formatRM(user.monthlyAllowance)}
+                  </span>
+                </div>
+              )}
+
+              {incomeSources.length === 0 ? (
+                <div className="py-5 px-4 rounded-xl bg-surface-container-low/60 border border-dashed border-outline-variant/50 text-center flex flex-col items-center gap-2">
+                  <div className="w-9 h-9 rounded-xl bg-success/15 text-success flex items-center justify-center">
+                    <Wallet size={17} />
+                  </div>
+                  <p className="text-xs font-semibold text-on-surface">
+                    {lang === 'en' ? 'No income sources yet' : 'Tiada sumber pendapatan lagi'}
+                  </p>
+                  <p className="text-xs text-on-surface-variant max-w-sm">
+                    {lang === 'en'
+                      ? 'Add PTPTN, JPA, MARA, family allowance, or part-time income separately from expenses.'
+                      : 'Tambah PTPTN, JPA, MARA, elaun keluarga, atau kerja sambilan berasingan daripada belanja.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIncName('');
+                      setIncAmount('');
+                      setIncError(null);
+                      setIncDateKey(today.dateKey);
+                      setAddIncomeOpen(true);
+                    }}
+                    className="mt-1 min-h-[40px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1"
+                  >
+                    <Plus size={14} />
+                    <span>{lang === 'bm' ? 'Tambah Pendapatan' : 'Add Income'}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {incomeSources.map((src) => (
+                    <div
+                      key={src.id}
+                      className="p-3.5 rounded-xl bg-surface-container-lowest/75 border border-outline-variant/30 flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-lg bg-success/15 text-success flex items-center justify-center shrink-0">
+                          <Wallet size={17} />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-on-surface truncate">{src.name}</p>
+                          <p className="text-[11px] text-on-surface-variant">
+                            {src.isRecurring
+                              ? lang === 'bm'
+                                ? 'Bulanan berulang'
+                                : 'Monthly recurring'
+                              : formatShortDate(src.dateKey, lang)}
+                            {src.isSemesterSmoothed && src.semesterMonths
+                              ? ` · ${src.semesterMonths} mo smoothed`
+                              : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-sm font-bold text-success tabular-nums">
+                          +{formatRM(src.monthlyAmount)}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={lang === 'bm' ? `Padam ${src.name}` : `Delete ${src.name}`}
+                          onClick={() => onDeleteIncome(src.id)}
+                          className="w-9 h-9 rounded-lg text-outline hover:text-danger flex items-center justify-center"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Fixed Commitments */}
+            <section className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-on-surface">
+                    {t(lang, 'fixed_commitments')}
+                  </h2>
+                  <p className="text-xs text-on-surface-variant tabular-nums">
+                    {lang === 'bm' ? 'Jumlah' : 'Total'} {formatRM(totalCommitments)}/
+                    {lang === 'en' ? 'month' : 'bulan'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label={lang === 'bm' ? 'Sunting komitmen' : 'Edit commitments'}
+                  onClick={() => {
+                    setDraftCommitments(commitments);
+                    setNewComName('');
+                    setNewComAmount('');
+                    setEditCommitmentsOpen(true);
+                  }}
+                  className="min-h-[40px] px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/40 text-primary text-xs font-semibold flex items-center gap-1.5 hover:bg-surface-container"
+                >
+                  <Edit3 size={14} />
+                  <span>{lang === 'bm' ? 'Sunting' : 'Edit'}</span>
+                </button>
+              </div>
+
+              {commitments.length === 0 ? (
+                <div className="py-5 px-4 rounded-xl bg-surface-container-low/60 border border-dashed border-outline-variant/50 text-center flex flex-col items-center gap-2">
+                  <p className="text-xs font-semibold text-on-surface">
+                    {lang === 'en' ? 'No fixed commitments yet' : 'Tiada komitmen tetap lagi'}
+                  </p>
+                  <p className="text-xs text-on-surface-variant max-w-sm">
+                    {lang === 'en'
+                      ? 'Add monthly fixed commitments like room rent, WiFi, or phone plan.'
+                      : 'Tambah komitmen tetap bulanan seperti sewa bilik, WiFi, atau pelan telefon.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftCommitments(commitments);
+                      setNewComName('');
+                      setNewComAmount('');
+                      setEditCommitmentsOpen(true);
+                    }}
+                    className="mt-1 min-h-[40px] px-3.5 rounded-xl bg-surface-container-lowest border border-outline-variant/60 text-primary text-xs font-semibold hover:bg-surface-container inline-flex items-center gap-1.5"
+                  >
+                    <Edit3 size={13} />
+                    <span>{lang === 'bm' ? 'Tambah Komitmen' : 'Add Commitments'}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {commitments.map((c) => (
+                    <div
+                      key={c.id}
+                      className="py-3 px-3.5 rounded-xl bg-surface-container-lowest/75 border border-outline-variant/30 flex items-center justify-between"
+                    >
+                      <span className="text-sm font-medium text-on-surface">{c.name}</span>
+                      <span className="text-sm font-semibold text-on-surface tabular-nums">
+                        {formatRM(c.amount)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: CATEGORIES, RECURRING & SAVINGS GOALS */}
+      {settingsTab === 'categories' && (
+        <div className="flex flex-col gap-5">
+          {/* Categories Manager */}
+          <section className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Tag size={18} className="text-primary shrink-0" />
+                <h2 className="text-base font-bold text-on-surface truncate">
+                  {budgetLimitsEnabled
+                    ? lang === 'bm'
+                      ? 'Kategori & Had Bajet'
+                      : 'Categories & Budget Limits'
+                    : lang === 'bm'
+                      ? 'Kategori Perbelanjaan'
+                      : 'Expense Categories'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => openCategoryModal()}
+                className="min-h-[40px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold inline-flex items-center gap-1 shrink-0"
+              >
+                <Plus size={14} />
+                <span>{lang === 'bm' ? 'Kategori' : 'Custom'}</span>
+              </button>
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <div className="w-full h-3 rounded-full bg-surface-container-high overflow-hidden">
+            {!budgetLimitsEnabled && (
+              <p className="text-xs text-on-surface-variant bg-surface-container-low/75 px-3.5 py-2.5 rounded-xl border border-outline-variant/30">
+                {lang === 'bm'
+                  ? 'Had bajet kategori dimatikan buat masa ini. Hidupkannya di tab "Bajet & Had" bila-bila masa.'
+                  : 'Category budget limits are currently off. Enable them anytime under "Budget & Limits".'}
+              </p>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {categories.map((cat) => (
                 <div
-                  className="h-full rounded-full bg-primary transition-all duration-500"
-                  style={{ width: `${savingsPct}%` }}
-                />
-              </div>
-              <div className="flex items-center justify-between text-xs font-semibold text-on-surface-variant tabular-nums">
-                <span>{t(lang, 'saved_this_month')}</span>
-                <span className="text-on-surface">
-                  {formatRM(savedThisMonth)} / {formatRM(savingsGoal)}
-                </span>
-              </div>
+                  key={cat.id}
+                  className="p-3 rounded-xl bg-surface-container-lowest/75 border border-outline-variant/30 flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className="w-9 h-9 rounded-lg flex items-center justify-center text-white shrink-0"
+                      style={{ backgroundColor: cat.color || '#00685f' }}
+                    >
+                      <CategoryIcon icon={cat.icon} size={16} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-on-surface truncate">
+                        {translateCategory(lang, cat.name, cat.nameBm)}
+                      </p>
+                      {budgetLimitsEnabled ? (
+                        <p className="text-[11px] text-on-surface-variant tabular-nums">
+                          {cat.monthlyBudget > 0
+                            ? `${formatRM(cat.monthlyBudget)}/${lang === 'bm' ? 'bln' : 'mo'}`
+                            : lang === 'bm'
+                              ? 'Tiada had'
+                              : 'No limit'}
+                        </p>
+                      ) : !cat.isDefault ? (
+                        <p className="text-[11px] text-on-surface-variant">
+                          {lang === 'bm' ? 'Kategori tersuai' : 'Custom'}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      aria-label={lang === 'bm' ? `Sunting ${cat.name}` : `Edit ${cat.name}`}
+                      onClick={() => openCategoryModal(cat)}
+                      className="w-9 h-9 rounded-lg text-outline hover:text-primary flex items-center justify-center"
+                    >
+                      <Edit3 size={15} />
+                    </button>
+                    {!cat.isDefault && (
+                      <button
+                        type="button"
+                        aria-label={lang === 'bm' ? `Padam ${cat.name}` : `Delete ${cat.name}`}
+                        onClick={() => onDeleteCategory(cat.id)}
+                        className="w-9 h-9 rounded-lg text-outline hover:text-danger flex items-center justify-center"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
           </section>
-        </div>
-      </div>
 
-      {/* Student Profile & Account Actions Row */}
-      <section className="glass-card rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center text-base font-bold shrink-0">
-            {user.name
-              .split(' ')
-              .filter(Boolean)
-              .slice(0, 2)
-              .map((p) => p[0].toUpperCase())
-              .join('') || 'SB'}
+          {/* Recurring Transactions & Savings Goals */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+            {/* Recurring Transactions */}
+            <section className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Repeat size={18} className="text-primary" />
+                  <h2 className="text-base font-bold text-on-surface">
+                    {lang === 'bm' ? 'Transaksi Berulang' : 'Recurring Transactions'}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRecTitle('');
+                    setRecAmount('');
+                    setRecNextDate(today.dateKey);
+                    setRecError(null);
+                    setRecModalOpen(true);
+                  }}
+                  className="min-h-[40px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold inline-flex items-center gap-1"
+                >
+                  <Plus size={14} />
+                  <span>{t(lang, 'add')}</span>
+                </button>
+              </div>
+
+              {recurringItems.length === 0 ? (
+                <div className="py-5 px-4 rounded-xl bg-surface-container-low/60 border border-dashed border-outline-variant/50 text-center flex flex-col items-center gap-2">
+                  <div className="w-9 h-9 rounded-xl bg-primary-fixed/60 text-primary flex items-center justify-center">
+                    <Repeat size={17} />
+                  </div>
+                  <p className="text-xs font-semibold text-on-surface">
+                    {lang === 'bm' ? 'Tiada jadual berulang lagi' : 'No recurring schedules yet'}
+                  </p>
+                  <p className="text-xs text-on-surface-variant max-w-sm">
+                    {lang === 'bm'
+                      ? 'Jadualkan sewa, langganan, atau elaun mingguan supaya direkod secara automatik.'
+                      : 'Schedule rent, subscriptions, or weekly allowance so transactions are created automatically on due date.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRecTitle('');
+                      setRecAmount('');
+                      setRecNextDate(today.dateKey);
+                      setRecError(null);
+                      setRecModalOpen(true);
+                    }}
+                    className="mt-1 min-h-[40px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1"
+                  >
+                    <Plus size={14} />
+                    <span>{lang === 'bm' ? 'Tambah Jadual' : 'Add Schedule'}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {recurringItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-3.5 rounded-xl bg-surface-container-lowest/75 border border-outline-variant/30 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-on-surface truncate">
+                          {item.title} ·{' '}
+                          <span className={item.kind === 'income' ? 'text-success' : 'text-danger'}>
+                            {item.kind === 'income' ? '+' : '-'}
+                            {formatRM(item.amount)}
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-on-surface-variant">
+                          {item.frequency === 'weekly'
+                            ? lang === 'bm'
+                              ? 'Mingguan'
+                              : 'Weekly'
+                            : lang === 'bm'
+                              ? 'Bulanan'
+                              : 'Monthly'}{' '}
+                          · {lang === 'bm' ? 'Seterusnya' : 'Next'}: {item.nextDueDateKey}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onSaveRecurring(
+                              {
+                                ...item,
+                                active: !item.active,
+                                nextDueDateKey:
+                                  item.nextDueDateKey < today.dateKey
+                                    ? item.frequency === 'weekly'
+                                      ? addDaysToDateKey(today.dateKey, 7)
+                                      : computeNextMonthlyDateKey(today.dateKey, item.dayOfMonth)
+                                    : item.nextDueDateKey,
+                              },
+                              false,
+                            )
+                          }
+                          className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-bold ${
+                            item.active
+                              ? 'bg-success/15 text-success'
+                              : 'bg-surface-container text-on-surface-variant'
+                          }`}
+                        >
+                          {item.active ? (lang === 'bm' ? 'Aktif' : 'Active') : lang === 'bm' ? 'Jeda' : 'Paused'}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={lang === 'bm' ? `Padam ${item.title}` : `Delete ${item.title}`}
+                          onClick={() => onDeleteRecurring(item.id)}
+                          className="w-9 h-9 rounded-lg text-outline hover:text-danger flex items-center justify-center"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Savings Goals */}
+            <section className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Target size={18} className="text-primary" />
+                  <h2 className="text-base font-bold text-on-surface">{t(lang, 'savings_goal')}</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGoalTitle('');
+                    setGoalTarget('');
+                    setGoalDate('');
+                    setGoalError(null);
+                    setGoalModalOpen(true);
+                  }}
+                  className="min-h-[40px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold inline-flex items-center gap-1"
+                >
+                  <Plus size={14} />
+                  <span>{lang === 'bm' ? 'Sasaran' : 'New Goal'}</span>
+                </button>
+              </div>
+
+              {savingsGoals.length === 0 ? (
+                <div className="py-5 px-4 rounded-xl bg-surface-container-low/60 border border-dashed border-outline-variant/50 text-center flex flex-col items-center gap-2">
+                  <div className="w-9 h-9 rounded-xl bg-primary-fixed/60 text-primary flex items-center justify-center">
+                    <Target size={17} />
+                  </div>
+                  <p className="text-xs font-semibold text-on-surface">
+                    {lang === 'bm' ? 'Belum ada sasaran simpanan' : 'No savings goals yet'}
+                  </p>
+                  <p className="text-xs text-on-surface-variant max-w-sm">
+                    {lang === 'bm'
+                      ? 'Cipta tabung simpanan untuk komputer riba, kecemasan, atau yuran semester.'
+                      : 'Create a savings goal with a target date for emergencies, laptop, or semester fees.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGoalTitle('');
+                      setGoalTarget('');
+                      setGoalDate('');
+                      setGoalError(null);
+                      setGoalModalOpen(true);
+                    }}
+                    className="mt-1 min-h-[40px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1"
+                  >
+                    <Plus size={14} />
+                    <span>{lang === 'bm' ? 'Cipta Sasaran' : 'New Goal'}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {savingsGoals.map((g) => {
+                    const pct =
+                      g.targetAmount > 0
+                        ? Math.min(100, Math.round((g.currentAmount / g.targetAmount) * 100))
+                        : 0;
+                    return (
+                      <div
+                        key={g.id}
+                        className="p-3.5 rounded-xl bg-surface-container-lowest/75 border border-outline-variant/30 flex flex-col gap-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-on-surface truncate">{g.title}</p>
+                            <p className="text-[11px] text-on-surface-variant tabular-nums">
+                              {formatRM(g.currentAmount)} / {formatRM(g.targetAmount)} ({pct}%)
+                              {g.targetDateKey ? ` · ${g.targetDateKey}` : ''}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTopUpGoal(g);
+                                setTopUpAmount('');
+                                setTopUpError(null);
+                              }}
+                              className="min-h-[36px] px-3 rounded-lg bg-primary-fixed text-on-primary-fixed-variant text-xs font-semibold hover:opacity-90"
+                            >
+                              + {lang === 'bm' ? 'Tambah' : 'Top Up'}
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={lang === 'bm' ? `Padam ${g.title}` : `Delete ${g.title}`}
+                              onClick={() => onDeleteSavingsGoal(g.id)}
+                              className="w-9 h-9 rounded-lg text-outline hover:text-danger flex items-center justify-center"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="w-full h-2 rounded-full bg-surface-container-high overflow-hidden">
+                          <div className="h-full rounded-full bg-success" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           </div>
-          <div>
-            <h3 className="text-base font-bold text-on-surface">{user.name}</h3>
-            <p className="text-xs text-on-surface-variant">
-              {user.email} · {user.campus}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              setDraftName(user.name);
-              setDraftCampus(user.campus);
-              setDraftPayday(String(user.paydayDay || 1));
-              setEditProfileOpen(true);
-            }}
-            className="min-h-[42px] px-4 rounded-xl bg-surface-container-low text-on-surface text-xs font-semibold hover:bg-surface-container inline-flex items-center gap-1.5"
-          >
-            <span className="material-symbols-outlined text-[16px]">edit</span>
-            <span>{lang === 'en' ? 'Edit Profile' : 'Sunting Profil'}</span>
-          </button>
-
-          {!hasAnyData ? (
-            <button
-              type="button"
-              disabled={dataBusy}
-              onClick={async () => {
-                setDataBusy(true);
-                try {
-                  await onLoadSampleData();
-                } finally {
-                  setDataBusy(false);
-                }
-              }}
-              className="min-h-[42px] px-4 rounded-xl bg-primary-fixed/60 text-on-primary-fixed-variant text-xs font-semibold hover:bg-primary-fixed disabled:opacity-60 inline-flex items-center gap-1.5"
-            >
-              <span className="material-symbols-outlined text-[16px]">auto_fix_high</span>
-              <span>{lang === 'en' ? 'Load Sample Data' : 'Muatkan Data Contoh'}</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={dataBusy}
-              onClick={() => setConfirmClearOpen(true)}
-              className="min-h-[42px] px-4 rounded-xl bg-surface-container-low text-on-surface-variant text-xs font-semibold hover:bg-surface-container disabled:opacity-60 inline-flex items-center gap-1.5"
-            >
-              <span className="material-symbols-outlined text-[16px]">restart_alt</span>
-              <span>{lang === 'en' ? 'Reset / Clear Data' : 'Kosongkan Data'}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="min-h-[42px] px-4 rounded-xl border border-danger/30 text-danger text-xs font-semibold hover:bg-error-container/50 inline-flex items-center gap-1.5"
-          >
-            <span className="material-symbols-outlined text-[18px]">logout</span>
-            <span>{t(lang, 'sign_out')}</span>
-          </button>
-        </div>
-      </section>
-
-      {/* Edit Profile Modal */}
-      {editProfileOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-on-background/35 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setEditProfileOpen(false);
-          }}
-        >
-          <form
-            onSubmit={handleSaveProfile}
-            className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-2xl p-6 flex flex-col gap-4 shadow-2xl"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-on-surface">
-                {lang === 'en' ? 'Edit Student Profile' : 'Sunting Profil Pelajar'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditProfileOpen(false)}
-                className="w-9 h-9 rounded-full bg-surface-container-low flex items-center justify-center"
-              >
-                <span className="material-symbols-outlined">close</span>
-              </button>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
-                {lang === 'en' ? 'Display Name' : 'Nama Paparan'}
-              </label>
-              <input
-                type="text"
-                required
-                value={draftName}
-                onChange={(e) => setDraftName(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
-                {lang === 'en' ? 'University / Campus' : 'Universiti / Kampus'}
-              </label>
-              <input
-                type="text"
-                required
-                value={draftCampus}
-                onChange={(e) => setDraftCampus(e.target.value)}
-                placeholder="e.g. UiTM Shah Alam, UM, UTM, UKM"
-                className="w-full min-h-[42px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
-                {lang === 'en' ? 'Monthly Payday / Allowance Day (1–28)' : 'Hari Masuk Elaun (1–28)'}
-              </label>
-              <input
-                type="number"
-                min="1"
-                max="28"
-                required
-                value={draftPayday}
-                onChange={(e) => setDraftPayday(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm tabular-nums"
-              />
-            </div>
-            <button
-              type="submit"
-              className="min-h-[44px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
-            >
-              {lang === 'en' ? 'Save Profile' : 'Simpan Profil'}
-            </button>
-          </form>
         </div>
       )}
 
-      {/* Confirm Clear Data Modal */}
-      {confirmClearOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-on-background/35 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setConfirmClearOpen(false);
-          }}
-        >
-          <div className="w-full max-w-sm glass-card bg-surface-container-lowest/95 rounded-2xl p-6 flex flex-col gap-4 shadow-2xl">
-            <h3 className="text-lg font-bold text-on-surface">
-              {lang === 'en' ? 'Start Fresh?' : 'Mula Semula?'}
-            </h3>
-            <p className="text-xs text-on-surface-variant leading-relaxed">
-              {lang === 'en'
-                ? 'This will remove all expenses, income sources, commitments, groups, and settlements from your account so you can enter your own real data from scratch.'
-                : 'Ini akan memadam semua perbelanjaan, pendapatan, komitmen, kumpulan, dan bayaran dari akaun anda supaya anda boleh mula dengan data baharu.'}
-            </p>
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmClearOpen(false)}
-                className="min-h-[40px] px-4 rounded-xl bg-surface-container-low text-on-surface text-xs font-semibold"
-              >
-                {lang === 'en' ? 'Cancel' : 'Batal'}
-              </button>
-              <button
-                type="button"
-                disabled={dataBusy}
-                onClick={async () => {
-                  setDataBusy(true);
-                  try {
-                    await onClearAllData();
-                    setConfirmClearOpen(false);
-                  } finally {
-                    setDataBusy(false);
+      {/* TAB 3: ACCOUNT, PREFERENCES, DATA & HELP */}
+      {settingsTab === 'account' && (
+        <div className="flex flex-col gap-5">
+          {/* Student Profile Card */}
+          <section className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-12 h-12 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center text-base font-bold shrink-0">
+                {userInitials}
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-on-surface truncate">{user.name}</h2>
+                <p className="text-xs text-on-surface-variant truncate">
+                  {user.email} · {user.campus}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftName(user.name);
+                setDraftCampus(user.campus);
+                setDraftPayday(String(user.paydayDay || 1));
+                setDraftAllowance(user.monthlyAllowance > 0 ? user.monthlyAllowance.toFixed(2) : '');
+                setDraftCarryOver(user.carryOverEnabled);
+                setEditProfileOpen(true);
+              }}
+              className="min-h-[44px] px-4 rounded-xl bg-surface-container-low text-on-surface text-xs font-semibold hover:bg-surface-container inline-flex items-center justify-center gap-1.5 shrink-0"
+            >
+              <Edit3 size={14} />
+              <span>{lang === 'en' ? 'Edit Profile' : 'Sunting Profil'}</span>
+            </button>
+          </section>
+
+          {/* Appearance, Language & Reminders */}
+          <section className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col gap-2">
+            <div className="flex items-center gap-2 mb-1">
+              <Bell size={18} className="text-primary" />
+              <h2 className="text-base font-bold text-on-surface">
+                {lang === 'bm' ? 'Paparan, Bahasa & Peringatan' : 'Appearance, Language & Reminders'}
+              </h2>
+            </div>
+
+            <div className="divide-y divide-outline-variant/25">
+              {/* Night Mode Toggle */}
+              <SwitchRow
+                id="toggle-night-mode"
+                label={lang === 'bm' ? 'Mod Malam (Gelap)' : 'Night Mode (Dark)'}
+                description={
+                  lang === 'bm'
+                    ? 'Tukar antara paparan cerah dan gelap untuk keselesaan mata.'
+                    : 'Switch between light and dark theme across the whole app.'
+                }
+                checked={theme === 'dark'}
+                onChange={(next) => {
+                  if ((next && theme !== 'dark') || (!next && theme === 'dark')) {
+                    onToggleTheme();
                   }
                 }}
-                className="min-h-[40px] px-4 rounded-xl bg-danger text-white text-xs font-semibold hover:opacity-90 disabled:opacity-60"
+              />
+
+              {/* Language Segmented Control (BM | EN) */}
+              <div className="min-h-[56px] py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Globe size={16} className="text-primary shrink-0" />
+                  <div className="min-w-0">
+                    <span className="block text-sm font-semibold text-on-surface">
+                      {lang === 'bm' ? 'Bahasa Aplikasi' : 'App Language'}
+                    </span>
+                    <span className="block text-xs text-on-surface-variant">
+                      {lang === 'bm' ? 'Bahasa Melayu atau Inggeris' : 'Bahasa Melayu or English'}
+                    </span>
+                  </div>
+                </div>
+                <div
+                  role="group"
+                  aria-label={lang === 'bm' ? 'Bahasa Aplikasi' : 'App Language'}
+                  className="grid grid-cols-2 p-1 rounded-xl bg-surface-container-low border border-outline-variant/40 gap-1 shrink-0"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={lang === 'bm'}
+                    onClick={() => {
+                      if (lang !== 'bm') onToggleLang();
+                    }}
+                    className={`min-h-[36px] min-w-[46px] px-3 rounded-lg text-xs font-bold transition-all ${
+                      lang === 'bm'
+                        ? 'bg-primary text-on-primary shadow-sm'
+                        : 'text-on-surface-variant hover:text-on-surface'
+                    }`}
+                  >
+                    BM
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={lang === 'en'}
+                    onClick={() => {
+                      if (lang !== 'en') onToggleLang();
+                    }}
+                    className={`min-h-[36px] min-w-[46px] px-3 rounded-lg text-xs font-bold transition-all ${
+                      lang === 'en'
+                        ? 'bg-primary text-on-primary shadow-sm'
+                        : 'text-on-surface-variant hover:text-on-surface'
+                    }`}
+                  >
+                    EN
+                  </button>
+                </div>
+              </div>
+
+              {/* Reminder Switches */}
+              {visibleReminderItems.map((item) => (
+                <SwitchRow
+                  key={item.key}
+                  id={`reminder-${item.key}`}
+                  label={lang === 'bm' ? item.bm : item.en}
+                  checked={user.reminderPrefs?.[item.key] ?? true}
+                  onChange={(checked) =>
+                    onUpdateReminderPrefs({
+                      ...(user.reminderPrefs ?? {
+                        budget80: true,
+                        overDailyLimit: true,
+                        monthEnd3Days: true,
+                        unpaidSplitBill: true,
+                        recurringTomorrow: true,
+                      }),
+                      [item.key]: checked,
+                    })
+                  }
+                />
+              ))}
+            </div>
+          </section>
+
+          {/* Interactive Data & Help Actions */}
+          <section className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col gap-5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-on-surface">
+                  {lang === 'bm' ? 'Data & Bantuan' : 'Data & Help'}
+                </h2>
+                <p className="text-xs text-on-surface-variant mt-0.5">
+                  {lang === 'bm'
+                    ? 'Eksport laporan perbelanjaan, sandaran penuh, atau dapatkan bantuan.'
+                    : 'Export your expense reports, download a backup, or get help.'}
+                </p>
+              </div>
+            </div>
+
+            {/* Export & Backup Group */}
+            <div className="flex flex-col gap-2.5">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant px-0.5">
+                {lang === 'bm' ? 'Eksport & Sandaran' : 'Export & Backup'}
+              </span>
+
+              <button
+                type="button"
+                disabled={expenses.length === 0}
+                onClick={() => {
+                  exportExpensesToXlsx(expenses, `siswabajet-all-${today.dateKey}.xlsx`, {
+                    lang,
+                    categories,
+                  });
+                  markExportDone('xlsx');
+                  onShowToast?.(
+                    lang === 'bm'
+                      ? `${expenses.length} rekod dieksport ke Excel (.xlsx)!`
+                      : `Exported ${expenses.length} expenses to Excel (.xlsx)!`,
+                  );
+                }}
+                className="group w-full min-h-[60px] p-3.5 rounded-xl bg-surface-container-low/75 border border-outline-variant/40 flex items-center justify-between gap-3 text-left transition-all hover:bg-surface-container hover:border-primary/40 hover:shadow-sm active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-45 disabled:pointer-events-none"
               >
-                {dataBusy
-                  ? lang === 'en'
-                    ? 'Clearing...'
-                    : 'Mengosongkan...'
-                  : lang === 'en'
-                    ? 'Clear All Data'
-                    : 'Padam Semua Data'}
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-xl bg-success/15 text-success flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                    {completedExport === 'xlsx' ? <Check size={18} /> : <FileSpreadsheet size={18} />}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-on-surface truncate">
+                      {lang === 'bm' ? 'Eksport Perbelanjaan (Excel .xlsx)' : 'Export Expenses (Excel .xlsx)'}
+                    </span>
+                    <span className="block text-xs text-on-surface-variant truncate mt-0.5">
+                      {expenses.length === 0
+                        ? lang === 'bm'
+                          ? 'Tiada rekod untuk dieksport lagi'
+                          : 'No expenses to export yet'
+                        : lang === 'bm'
+                          ? `${expenses.length} rekod · Lajur tarikh kemas & formula jumlah`
+                          : `${expenses.length} records · Auto-sized dates & SUM formula`}
+                    </span>
+                  </span>
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  {completedExport === 'xlsx' ? (
+                    <span className="text-xs font-bold text-success">
+                      {lang === 'bm' ? 'Disimpan' : 'Saved'}
+                    </span>
+                  ) : (
+                    <ChevronRight
+                      size={16}
+                      className="text-on-surface-variant transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                    />
+                  )}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={expenses.length === 0}
+                onClick={() => {
+                  exportExpensesToCsv(expenses, `siswabajet-all-${today.dateKey}.csv`, {
+                    lang,
+                    categories,
+                  });
+                  markExportDone('csv');
+                  onShowToast?.(
+                    lang === 'bm'
+                      ? `${expenses.length} rekod dieksport ke CSV!`
+                      : `Exported ${expenses.length} expenses to CSV!`,
+                  );
+                }}
+                className="group w-full min-h-[60px] p-3.5 rounded-xl bg-surface-container-low/75 border border-outline-variant/40 flex items-center justify-between gap-3 text-left transition-all hover:bg-surface-container hover:border-primary/40 hover:shadow-sm active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-45 disabled:pointer-events-none"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                    {completedExport === 'csv' ? <Check size={18} /> : <Download size={18} />}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-on-surface truncate">
+                      {lang === 'bm' ? 'Eksport Perbelanjaan (CSV)' : 'Export Expenses (CSV)'}
+                    </span>
+                    <span className="block text-xs text-on-surface-variant truncate mt-0.5">
+                      {expenses.length === 0
+                        ? lang === 'bm'
+                          ? 'Tiada rekod untuk dieksport lagi'
+                          : 'No expenses to export yet'
+                        : lang === 'bm'
+                          ? `${expenses.length} rekod · Fail teks UTF-8 dengan masa MYT`
+                          : `${expenses.length} records · Universal UTF-8 text with MYT time`}
+                    </span>
+                  </span>
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  {completedExport === 'csv' ? (
+                    <span className="text-xs font-bold text-success">
+                      {lang === 'bm' ? 'Disimpan' : 'Saved'}
+                    </span>
+                  ) : (
+                    <ChevronRight
+                      size={16}
+                      className="text-on-surface-variant transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                    />
+                  )}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onDownloadAllData();
+                  markExportDone('json');
+                }}
+                className="group w-full min-h-[60px] p-3.5 rounded-xl bg-surface-container-low/75 border border-outline-variant/40 flex items-center justify-between gap-3 text-left transition-all hover:bg-surface-container hover:border-primary/40 hover:shadow-sm active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-xl bg-secondary-fixed text-on-secondary-fixed flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                    {completedExport === 'json' ? <Check size={18} /> : <FileJson size={18} />}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-on-surface truncate">
+                      {lang === 'bm' ? 'Muat Turun Sandaran Penuh (JSON)' : 'Download Full Backup (JSON)'}
+                    </span>
+                    <span className="block text-xs text-on-surface-variant truncate mt-0.5">
+                      {lang === 'bm'
+                        ? 'Semua transaksi, pendapatan, sasaran & bil kumpulan'
+                        : 'All expenses, income, savings goals & group bills'}
+                    </span>
+                  </span>
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  {completedExport === 'json' ? (
+                    <span className="text-xs font-bold text-success">
+                      {lang === 'bm' ? 'Disimpan' : 'Saved'}
+                    </span>
+                  ) : (
+                    <ChevronRight
+                      size={16}
+                      className="text-on-surface-variant transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                    />
+                  )}
+                </span>
               </button>
             </div>
-          </div>
+
+            {/* Help & Legal Group */}
+            <div className="flex flex-col gap-2.5 pt-2 border-t border-outline-variant/25">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant px-0.5">
+                {lang === 'bm' ? 'Bantuan & Dasar' : 'Help & Legal'}
+              </span>
+
+              <button
+                type="button"
+                onClick={onStartGuidedTour}
+                className="group w-full min-h-[60px] p-3.5 rounded-xl bg-surface-container-low/75 border border-outline-variant/40 flex items-center justify-between gap-3 text-left transition-all hover:bg-surface-container hover:border-primary/40 hover:shadow-sm active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-xl bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                    <Compass size={18} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-on-surface truncate">
+                      {lang === 'bm' ? 'Ulang Panduan 4-Langkah' : 'Replay 4-Step Guided Tour'}
+                    </span>
+                    <span className="block text-xs text-on-surface-variant truncate mt-0.5">
+                      {lang === 'bm'
+                        ? 'Lihat semula fungsi utama papan pemuka, belanja & bil kongsi'
+                        : 'Quick walkthrough of Dashboard, Quick Add & Split Bills'}
+                    </span>
+                  </span>
+                </span>
+                <ChevronRight
+                  size={16}
+                  className="text-on-surface-variant shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                />
+              </button>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setLegalTabOpen('privacy')}
+                  className="group w-full min-h-[56px] p-3.5 rounded-xl bg-surface-container-low/75 border border-outline-variant/40 flex items-center justify-between gap-2.5 text-left transition-all hover:bg-surface-container hover:border-primary/40 hover:shadow-sm active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-primary/12 text-primary flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                      <ShieldCheck size={17} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-on-surface truncate">
+                        {lang === 'bm' ? 'Dasar Privasi' : 'Privacy Policy'}
+                      </span>
+                      <span className="block text-[11px] text-on-surface-variant truncate">
+                        {lang === 'bm' ? 'Keselamatan data anda' : 'How your data stays safe'}
+                      </span>
+                    </span>
+                  </span>
+                  <ChevronRight
+                    size={15}
+                    className="text-on-surface-variant shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setLegalTabOpen('terms')}
+                  className="group w-full min-h-[56px] p-3.5 rounded-xl bg-surface-container-low/75 border border-outline-variant/40 flex items-center justify-between gap-2.5 text-left transition-all hover:bg-surface-container hover:border-primary/40 hover:shadow-sm active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <span className="w-9 h-9 rounded-xl bg-surface-container-high text-on-surface-variant flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                      <FileText size={17} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-on-surface truncate">
+                        {lang === 'bm' ? 'Terma Penggunaan' : 'Terms of Use'}
+                      </span>
+                      <span className="block text-[11px] text-on-surface-variant truncate">
+                        {lang === 'bm' ? 'Garis panduan aplikasi' : 'App usage guidelines'}
+                      </span>
+                    </span>
+                  </span>
+                  <ChevronRight
+                    size={15}
+                    className="text-on-surface-variant shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                  />
+                </button>
+              </div>
+
+              <a
+                href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(lang === 'bm' ? 'Bantuan SiswaBajet' : 'SiswaBajet Support')}`}
+                className="group w-full min-h-[56px] p-3.5 rounded-xl bg-surface-container-low/75 border border-outline-variant/40 flex items-center justify-between gap-3 text-left transition-all hover:bg-surface-container hover:border-primary/40 hover:shadow-sm active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="w-9 h-9 rounded-xl bg-surface-container-high text-primary flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                    <Mail size={17} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-on-surface truncate">
+                      {lang === 'bm' ? 'Hubungi Sokongan / Lapor Masalah' : 'Contact Support / Report Issue'}
+                    </span>
+                    <span className="block text-[11px] text-on-surface-variant truncate">
+                      {SUPPORT_EMAIL}
+                    </span>
+                  </span>
+                </span>
+                <ChevronRight
+                  size={15}
+                  className="text-on-surface-variant shrink-0 transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                />
+              </a>
+            </div>
+          </section>
+
+          {/* Account Actions */}
+          <section className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row gap-3">
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="flex-1 min-h-[46px] px-4 rounded-xl border border-outline-variant text-on-surface text-sm font-semibold hover:bg-surface-container inline-flex items-center justify-center gap-2"
+            >
+              <LogOut size={16} />
+              <span>{t(lang, 'sign_out')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteAcctError(null);
+                setDeleteAcctOpen(true);
+              }}
+              className="flex-1 min-h-[46px] px-4 rounded-xl bg-error-container/50 text-danger text-sm font-semibold hover:bg-error-container inline-flex items-center justify-center gap-2"
+            >
+              <Trash2 size={16} />
+              <span>{lang === 'bm' ? 'Padam Akaun' : 'Delete Account'}</span>
+            </button>
+          </section>
         </div>
       )}
 
-      {/* Add Income Modal */}
+      {/* Modals (Android Bottom-Sheet Responsive) */}
       {addIncomeOpen && (
         <div
-          className="fixed inset-0 z-50 bg-on-background/35 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-on-background/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setAddIncomeOpen(false);
           }}
         >
           <form
             onSubmit={handleSaveIncome}
-            className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-2xl p-6 flex flex-col gap-4 shadow-2xl"
+            className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[92dvh] overflow-y-auto"
           >
+            <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-on-surface">
-                {lang === 'en' ? 'Add Income Source' : 'Tambah Sumber Pendapatan'}
+                {lang === 'en' ? 'Add Income' : 'Tambah Pendapatan'}
               </h3>
               <button
                 type="button"
                 onClick={() => setAddIncomeOpen(false)}
-                className="w-9 h-9 rounded-full bg-surface-container-low flex items-center justify-center"
+                className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center"
               >
-                <span className="material-symbols-outlined">close</span>
+                <X size={16} />
               </button>
             </div>
             <input
               type="text"
               required
+              autoFocus
               value={incName}
               onChange={(e) => setIncName(e.target.value)}
-              placeholder={
-                lang === 'en' ? 'e.g. JPA Scholarship / Part-time' : 'cth. Biasiswa / Kerja Sambilan'
-              }
-              className="w-full min-h-[44px] px-4 rounded-xl bg-surface-container-low/70 border border-outline-variant text-sm"
+              placeholder={lang === 'en' ? 'e.g. PTPTN / Family Allowance' : 'cth. PTPTN / Elaun'}
+              className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm"
             />
-            <input
-              type="number"
-              step="0.01"
-              min="1"
-              required
-              value={incAmount}
-              onChange={(e) => setIncAmount(e.target.value)}
-              placeholder={incSmoothed ? 'Semester Total (RM)' : 'Monthly Amount (RM)'}
-              className="w-full min-h-[44px] px-4 rounded-xl bg-surface-container-low/70 border border-outline-variant text-sm tabular-nums"
-            />
-            <label className="flex items-center gap-2 text-xs font-medium text-on-surface cursor-pointer">
+            <div className="grid grid-cols-2 gap-3">
+              <select
+                value={incType}
+                onChange={(e) => setIncType(e.target.value as IncomeSourceType)}
+                className="min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-xs font-semibold"
+              >
+                <option value="allowance">{lang === 'bm' ? 'Elaun Keluarga' : 'Allowance'}</option>
+                <option value="ptptn">PTPTN</option>
+                <option value="jpa">JPA</option>
+                <option value="mara">MARA</option>
+                <option value="part_time">{lang === 'bm' ? 'Sambilan' : 'Part-time'}</option>
+                <option value="other">{lang === 'bm' ? 'Lain-lain' : 'Other'}</option>
+              </select>
+              <input
+                type="date"
+                value={incDateKey}
+                onChange={(e) => setIncDateKey(e.target.value)}
+                className="min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-xs"
+              />
+            </div>
+            <div className="relative flex items-center">
+              <span className="absolute left-3 text-xs font-bold text-on-surface-variant">RM</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={incAmount}
+                onChange={(e) => {
+                  setIncError(null);
+                  setIncAmount(sanitizeDecimalDraft(e.target.value));
+                }}
+                className="w-full min-h-[46px] pl-10 pr-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm font-bold tabular-nums"
+              />
+            </div>
+            <label className="flex items-center gap-2.5 text-xs font-medium text-on-surface cursor-pointer min-h-[36px]">
+              <input
+                type="checkbox"
+                checked={incRecurring}
+                onChange={(e) => setIncRecurring(e.target.checked)}
+                className="h-4 w-4 rounded text-primary"
+              />
+              <span>{lang === 'bm' ? 'Berulang setiap bulan' : 'Repeats monthly'}</span>
+            </label>
+            <label className="flex items-center gap-2.5 text-xs font-medium text-on-surface cursor-pointer min-h-[36px]">
               <input
                 type="checkbox"
                 checked={incSmoothed}
                 onChange={(e) => setIncSmoothed(e.target.checked)}
-                className="rounded border-outline text-primary"
+                className="h-4 w-4 rounded text-primary"
               />
               <span>
                 {lang === 'en'
@@ -632,7 +1762,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
             {incSmoothed && (
               <div className="flex items-center gap-2">
                 <span className="text-xs text-on-surface-variant">
-                  {lang === 'en' ? 'Months in semester:' : 'Bilangan bulan:'}
+                  {lang === 'en' ? 'Months:' : 'Bulan:'}
                 </span>
                 <input
                   type="number"
@@ -640,13 +1770,14 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                   max="12"
                   value={incSemMonths}
                   onChange={(e) => setIncSemMonths(e.target.value)}
-                  className="w-20 min-h-[38px] px-3 rounded-lg bg-surface-container-low border border-outline-variant text-sm tabular-nums"
+                  className="w-20 min-h-[40px] px-2.5 rounded-lg bg-surface-container-low border border-outline-variant text-xs tabular-nums"
                 />
               </div>
             )}
+            {incError && <p className="text-xs font-semibold text-danger">{incError}</p>}
             <button
               type="submit"
-              className="min-h-[44px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
+              className="min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
             >
               {lang === 'en' ? 'Save Income' : 'Simpan Pendapatan'}
             </button>
@@ -654,29 +1785,142 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
         </div>
       )}
 
-      {/* Edit Fixed Commitments Modal */}
+      {catModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-on-background/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setCatModalOpen(false);
+          }}
+        >
+          <form
+            onSubmit={handleSaveCategorySubmit}
+            className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[92dvh] overflow-y-auto"
+          >
+            <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-on-surface">
+                {editingCat
+                  ? lang === 'bm'
+                    ? 'Sunting Kategori'
+                    : 'Edit Category'
+                  : lang === 'bm'
+                    ? 'Tambah Kategori Baharu'
+                    : 'Add Custom Category'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCatModalOpen(false)}
+                className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                {lang === 'bm' ? 'Nama Kategori' : 'Category Name'}
+              </label>
+              <input
+                type="text"
+                required
+                disabled={Boolean(editingCat?.isDefault)}
+                value={catName}
+                onChange={(e) => setCatName(e.target.value)}
+                placeholder="e.g. Printing / Dobi"
+                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm disabled:opacity-60"
+              />
+            </div>
+            {budgetLimitsEnabled ? (
+              <div>
+                <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                  {lang === 'bm' ? 'Had Bajet Bulanan (RM, pilihan)' : 'Monthly Budget Limit (RM, optional)'}
+                </label>
+                <div className="relative flex items-center">
+                  <span className="absolute left-3 text-xs font-bold text-on-surface-variant">RM</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    value={catBudget}
+                    onChange={(e) => {
+                      setCatError(null);
+                      setCatBudget(sanitizeDecimalDraft(e.target.value));
+                    }}
+                    className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm tabular-nums"
+                  />
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-on-surface-variant bg-surface-container-low/75 px-3 py-2.5 rounded-xl border border-outline-variant/30">
+                {lang === 'bm'
+                  ? 'Had bajet kategori dimatikan dalam Tetapan.'
+                  : 'Category budget limits are currently disabled in Settings.'}
+              </p>
+            )}
+            <div>
+              <span className="block text-xs font-semibold text-on-surface-variant mb-1.5">
+                {lang === 'bm' ? 'Ikon & Warna' : 'Icon & Color'}
+              </span>
+              <div className="flex flex-wrap gap-2 mb-2.5">
+                {CATEGORY_ICON_OPTIONS.map((ic) => (
+                  <button
+                    key={ic}
+                    type="button"
+                    onClick={() => setCatIcon(ic)}
+                    className={`w-9 h-9 rounded-lg flex items-center justify-center border ${
+                      catIcon === ic
+                        ? 'bg-primary text-on-primary border-primary'
+                        : 'bg-surface-container-low text-on-surface-variant border-outline-variant/40'
+                    }`}
+                  >
+                    <CategoryIcon icon={ic} size={15} />
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                {COLOR_SWATCHES.map((col) => (
+                  <button
+                    key={col}
+                    type="button"
+                    onClick={() => setCatColor(col)}
+                    className={`w-7 h-7 rounded-full border-2 ${
+                      catColor === col ? 'border-on-surface scale-110' : 'border-transparent'
+                    }`}
+                    style={{ backgroundColor: col }}
+                  />
+                ))}
+              </div>
+            </div>
+            {catError && <p className="text-xs font-semibold text-danger">{catError}</p>}
+            <button
+              type="submit"
+              className="min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
+            >
+              {lang === 'bm' ? 'Simpan Kategori' : 'Save Category'}
+            </button>
+          </form>
+        </div>
+      )}
+
       {editCommitmentsOpen && (
         <div
-          className="fixed inset-0 z-50 bg-on-background/35 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-on-background/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setEditCommitmentsOpen(false);
           }}
         >
-          <div className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-2xl p-6 flex flex-col gap-4 shadow-2xl">
+          <div className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[92dvh] overflow-y-auto">
+            <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-on-surface">
-                {t(lang, 'fixed_commitments')}
-              </h3>
+              <h3 className="text-lg font-bold text-on-surface">{t(lang, 'fixed_commitments')}</h3>
               <button
                 type="button"
                 onClick={() => setEditCommitmentsOpen(false)}
-                className="w-9 h-9 rounded-full bg-surface-container-low flex items-center justify-center"
+                className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center"
               >
-                <span className="material-symbols-outlined">close</span>
+                <X size={16} />
               </button>
             </div>
-
-            <div className="space-y-2 max-h-60 overflow-y-auto">
+            <div className="space-y-2 max-h-56 overflow-y-auto">
               {draftCommitments.map((c) => (
                 <div key={c.id} className="flex items-center gap-2">
                   <input
@@ -689,7 +1933,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                         ),
                       )
                     }
-                    className="flex-1 min-h-[40px] px-3 rounded-lg bg-surface-container-low border border-outline-variant text-xs"
+                    className="flex-1 min-h-[42px] px-2.5 rounded-lg bg-surface-container-low border border-outline-variant text-xs"
                   />
                   <input
                     type="number"
@@ -704,7 +1948,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                         ),
                       )
                     }
-                    className="w-24 min-h-[40px] px-3 rounded-lg bg-surface-container-low border border-outline-variant text-xs tabular-nums"
+                    className="w-24 min-h-[42px] px-2.5 rounded-lg bg-surface-container-low border border-outline-variant text-xs tabular-nums"
                   />
                   <button
                     type="button"
@@ -713,39 +1957,38 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                     }
                     className="w-9 h-9 rounded-lg text-outline hover:text-danger flex items-center justify-center"
                   >
-                    <span className="material-symbols-outlined text-[18px]">delete</span>
+                    <Trash2 size={15} />
                   </button>
                 </div>
               ))}
             </div>
-
             <div className="flex items-center gap-2 pt-2 border-t border-outline-variant/30">
               <input
                 type="text"
                 value={newComName}
                 onChange={(e) => setNewComName(e.target.value)}
                 placeholder={lang === 'en' ? 'New commitment' : 'Komitmen baharu'}
-                className="flex-1 min-h-[40px] px-3 rounded-lg bg-surface-container-low border border-outline-variant text-xs"
+                className="flex-1 min-h-[42px] px-2.5 rounded-lg bg-surface-container-low border border-outline-variant text-xs"
               />
               <input
-                type="number"
-                step="0.01"
+                type="text"
+                inputMode="decimal"
+                placeholder="0.00"
                 value={newComAmount}
-                onChange={(e) => setNewComAmount(e.target.value)}
-                placeholder="RM"
-                className="w-24 min-h-[40px] px-3 rounded-lg bg-surface-container-low border border-outline-variant text-xs tabular-nums"
+                onChange={(e) => setNewComAmount(sanitizeDecimalDraft(e.target.value))}
+                className="w-24 min-h-[42px] px-2.5 rounded-lg bg-surface-container-low border border-outline-variant text-xs tabular-nums"
               />
               <button
                 type="button"
                 onClick={() => {
-                  const amt = Number.parseFloat(newComAmount);
-                  if (!newComName.trim() || !Number.isFinite(amt) || amt <= 0) return;
+                  const check = validateAmountInput(newComAmount, lang);
+                  if (!newComName.trim() || !check.valid) return;
                   setDraftCommitments((prev) => [
                     ...prev,
                     {
                       id: `com-${Date.now()}`,
                       name: newComName.trim(),
-                      amount: amt,
+                      amount: check.value,
                       icon: 'event_repeat',
                       iconColorClass: 'text-primary',
                     },
@@ -753,19 +1996,18 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                   setNewComName('');
                   setNewComAmount('');
                 }}
-                className="min-h-[40px] px-3 rounded-lg bg-surface-container text-primary text-xs font-semibold"
+                className="min-h-[42px] px-3 rounded-lg bg-surface-container text-primary text-xs font-semibold"
               >
                 + {t(lang, 'add')}
               </button>
             </div>
-
             <button
               type="button"
               onClick={() => {
                 onUpdateCommitments(draftCommitments);
                 setEditCommitmentsOpen(false);
               }}
-              className="min-h-[44px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
+              className="min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
             >
               {lang === 'en' ? 'Save Commitments' : 'Simpan Komitmen'}
             </button>
@@ -773,67 +2015,409 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
         </div>
       )}
 
-      {/* Edit Savings Modal */}
-      {editSavingsOpen && (
+      {recModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-on-background/35 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-on-background/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setEditSavingsOpen(false);
+            if (e.target === e.currentTarget) setRecModalOpen(false);
           }}
         >
-          <div className="w-full max-w-sm glass-card bg-surface-container-lowest/95 rounded-2xl p-6 flex flex-col gap-4 shadow-2xl">
+          <form
+            onSubmit={handleSaveRecurringSubmit}
+            className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[92dvh] overflow-y-auto"
+          >
+            <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-on-surface">{t(lang, 'savings_goal')}</h3>
+              <h3 className="text-lg font-bold text-on-surface">
+                {lang === 'bm' ? 'Tambah Transaksi Berulang' : 'New Recurring Transaction'}
+              </h3>
               <button
                 type="button"
-                onClick={() => setEditSavingsOpen(false)}
-                className="w-9 h-9 rounded-full bg-surface-container-low flex items-center justify-center"
+                onClick={() => setRecModalOpen(false)}
+                className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center"
               >
-                <span className="material-symbols-outlined">close</span>
+                <X size={16} />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setRecKind('expense')}
+                className={`min-h-[42px] rounded-xl text-xs font-semibold ${
+                  recKind === 'expense'
+                    ? 'bg-primary text-on-primary'
+                    : 'bg-surface-container-low text-on-surface-variant'
+                }`}
+              >
+                {lang === 'bm' ? 'Perbelanjaan' : 'Expense'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setRecKind('income')}
+                className={`min-h-[42px] rounded-xl text-xs font-semibold ${
+                  recKind === 'income'
+                    ? 'bg-primary text-on-primary'
+                    : 'bg-surface-container-low text-on-surface-variant'
+                }`}
+              >
+                {lang === 'bm' ? 'Pendapatan / Elaun' : 'Income / Allowance'}
+              </button>
+            </div>
+            <input
+              type="text"
+              required
+              autoFocus
+              value={recTitle}
+              onChange={(e) => setRecTitle(e.target.value)}
+              placeholder={lang === 'bm' ? 'cth. Sewa Bilik / Spotify' : 'e.g. Room Rent / Spotify'}
+              className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm"
+            />
+            <div className="relative flex items-center">
+              <span className="absolute left-3 text-xs font-bold text-on-surface-variant">RM</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={recAmount}
+                onChange={(e) => {
+                  setRecError(null);
+                  setRecAmount(sanitizeDecimalDraft(e.target.value));
+                }}
+                className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm font-bold tabular-nums"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <select
+                value={recFreq}
+                onChange={(e) => setRecFreq(e.target.value as 'weekly' | 'monthly')}
+                className="min-h-[44px] px-2.5 rounded-xl bg-surface-container-low border border-outline-variant text-xs font-semibold"
+              >
+                <option value="monthly">{lang === 'bm' ? 'Bulanan' : 'Monthly'}</option>
+                <option value="weekly">{lang === 'bm' ? 'Mingguan' : 'Weekly'}</option>
+              </select>
+              <input
+                type="date"
+                value={recNextDate}
+                onChange={(e) => setRecNextDate(e.target.value)}
+                className="min-h-[44px] px-2.5 rounded-xl bg-surface-container-low border border-outline-variant text-xs"
+              />
+            </div>
+            {recKind === 'expense' && (
+              <div className="grid grid-cols-2 gap-3">
+                <select
+                  value={recCat}
+                  onChange={(e) => setRecCat(e.target.value)}
+                  className="min-h-[44px] px-2.5 rounded-xl bg-surface-container-low border border-outline-variant text-xs font-semibold"
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.name}>
+                      {translateCategory(lang, c.name, c.nameBm)}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={recPm}
+                  onChange={(e) => setRecPm(e.target.value as PaymentMethod)}
+                  className="min-h-[44px] px-2.5 rounded-xl bg-surface-container-low border border-outline-variant text-xs font-semibold"
+                >
+                  {PAYMENT_METHODS.map((pm) => (
+                    <option key={pm} value={pm}>
+                      {pm}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {recError && <p className="text-xs font-semibold text-danger">{recError}</p>}
+            <button
+              type="submit"
+              className="min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
+            >
+              {lang === 'bm' ? 'Simpan Jadual' : 'Save Schedule'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {goalModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-on-background/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setGoalModalOpen(false);
+          }}
+        >
+          <form
+            onSubmit={handleSaveGoalSubmit}
+            className="w-full max-w-sm glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[92dvh] overflow-y-auto"
+          >
+            <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-on-surface">
+                {lang === 'bm' ? 'Sasaran Simpanan Baharu' : 'New Savings Goal'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setGoalModalOpen(false)}
+                className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <input
+              type="text"
+              required
+              autoFocus
+              value={goalTitle}
+              onChange={(e) => setGoalTitle(e.target.value)}
+              placeholder={lang === 'bm' ? 'cth. Dana Kecemasan' : 'e.g. Emergency Tabung'}
+              className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm"
+            />
+            <div className="relative flex items-center">
+              <span className="absolute left-3 text-xs font-bold text-on-surface-variant">RM</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={goalTarget}
+                onChange={(e) => {
+                  setGoalError(null);
+                  setGoalTarget(sanitizeDecimalDraft(e.target.value));
+                }}
+                className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm font-bold tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                {lang === 'bm' ? 'Tarikh Sasaran (pilihan)' : 'Target Date (optional)'}
+              </label>
+              <input
+                type="date"
+                value={goalDate}
+                onChange={(e) => setGoalDate(e.target.value)}
+                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-xs"
+              />
+            </div>
+            {goalError && <p className="text-xs font-semibold text-danger">{goalError}</p>}
+            <button
+              type="submit"
+              className="min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
+            >
+              {lang === 'bm' ? 'Cipta Sasaran' : 'Create Goal'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {topUpGoal && (
+        <div
+          className="fixed inset-0 z-50 bg-on-background/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setTopUpGoal(null);
+          }}
+        >
+          <form
+            onSubmit={handleTopUpSubmit}
+            className="w-full max-w-sm glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[92dvh] overflow-y-auto"
+          >
+            <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-on-surface">
+                {lang === 'bm' ? 'Tambah Simpanan' : 'Top Up'} · {topUpGoal.title}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setTopUpGoal(null)}
+                className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="relative flex items-center">
+              <span className="absolute left-3 text-xs font-bold text-on-surface-variant">RM</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                autoFocus
+                placeholder="0.00"
+                value={topUpAmount}
+                onChange={(e) => {
+                  setTopUpError(null);
+                  setTopUpAmount(sanitizeDecimalDraft(e.target.value));
+                }}
+                className="w-full min-h-[46px] pl-10 pr-3 rounded-xl bg-surface-container-low border border-outline-variant text-base font-bold tabular-nums"
+              />
+            </div>
+            {topUpError && <p className="text-xs font-semibold text-danger">{topUpError}</p>}
+            <button
+              type="submit"
+              className="min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
+            >
+              {lang === 'bm' ? 'Simpan' : 'Add to Goal'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {editProfileOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-on-background/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditProfileOpen(false);
+          }}
+        >
+          <form
+            onSubmit={handleSaveProfile}
+            className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[92dvh] overflow-y-auto"
+          >
+            <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-on-surface">
+                {lang === 'en' ? 'Edit Student Profile' : 'Sunting Profil Pelajar'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditProfileOpen(false)}
+                className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center"
+              >
+                <X size={16} />
               </button>
             </div>
             <div>
               <label className="block text-xs font-semibold text-on-surface-variant mb-1">
-                {lang === 'en' ? 'Monthly Goal (RM)' : 'Sasaran Bulanan (RM)'}
+                {lang === 'en' ? 'Display Name' : 'Nama Paparan'}
               </label>
               <input
-                type="number"
-                step="1"
-                min="0"
-                value={draftGoal}
-                onChange={(e) => setDraftGoal(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm tabular-nums"
+                type="text"
+                required
+                value={draftName}
+                onChange={(e) => setDraftName(e.target.value)}
+                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm"
               />
             </div>
             <div>
               <label className="block text-xs font-semibold text-on-surface-variant mb-1">
-                {t(lang, 'saved_this_month')} (RM)
+                {lang === 'en' ? 'University / Campus' : 'Universiti / Kampus'}
               </label>
               <input
-                type="number"
-                step="1"
-                min="0"
-                value={draftSaved}
-                onChange={(e) => setDraftSaved(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm tabular-nums"
+                type="text"
+                required
+                value={draftCampus}
+                onChange={(e) => setDraftCampus(e.target.value)}
+                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm"
               />
             </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                  {lang === 'en' ? 'Payday Day (1–31)' : 'Hari Elaun (1–31)'}
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="31"
+                  required
+                  value={draftPayday}
+                  onChange={(e) => setDraftPayday(e.target.value)}
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                  {lang === 'en' ? 'Base Allowance (RM)' : 'Elaun Asas (RM)'}
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={draftAllowance}
+                  onChange={(e) => setDraftAllowance(sanitizeDecimalDraft(e.target.value))}
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm tabular-nums"
+                />
+              </div>
+            </div>
             <button
-              type="button"
-              onClick={() => {
-                onUpdateSavings(
-                  Math.max(0, Number.parseFloat(draftGoal) || 0),
-                  Math.max(0, Number.parseFloat(draftSaved) || 0),
-                );
-                setEditSavingsOpen(false);
-              }}
-              className="min-h-[44px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
+              type="submit"
+              className="min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
             >
-              {lang === 'en' ? 'Update Savings' : 'Kemaskini Simpanan'}
+              {lang === 'en' ? 'Save Profile' : 'Simpan Profil'}
             </button>
+          </form>
+        </div>
+      )}
+
+      {deleteAcctOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-on-background/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deletingAcct) setDeleteAcctOpen(false);
+          }}
+        >
+          <div className="w-full max-w-sm glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[92dvh] overflow-y-auto">
+            <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-error-container text-danger flex items-center justify-center shrink-0">
+                <AlertTriangle size={20} />
+              </div>
+              <h3 className="text-base font-bold text-on-surface">
+                {lang === 'bm' ? 'Padam Akaun Selama-lamanya?' : 'Permanently Delete Account?'}
+              </h3>
+            </div>
+            <p className="text-xs text-on-surface-variant leading-relaxed">
+              {lang === 'bm'
+                ? 'Semua perbelanjaan, pendapatan, kumpulan bil kongsi, dan profil anda akan dipadam daripada sistem dan tidak boleh dikembalikan.'
+                : 'All of your expenses, income, split groups, savings goals, and profile data will be permanently erased.'}
+            </p>
+            {deleteAcctError && (
+              <p className="text-xs font-semibold text-danger">{deleteAcctError}</p>
+            )}
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingAcct}
+                onClick={() => setDeleteAcctOpen(false)}
+                className="min-h-[44px] px-4 rounded-xl bg-surface-container-low text-on-surface text-xs font-semibold"
+              >
+                {lang === 'bm' ? 'Batal' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={deletingAcct}
+                onClick={async () => {
+                  setDeletingAcct(true);
+                  setDeleteAcctError(null);
+                  try {
+                    await onDeleteAccount();
+                  } catch (err) {
+                    setDeleteAcctError(
+                      err instanceof Error ? err.message : 'Unable to delete account.',
+                    );
+                    setDeletingAcct(false);
+                  }
+                }}
+                className="min-h-[44px] px-4 rounded-xl bg-danger text-white text-xs font-semibold hover:opacity-90 disabled:opacity-60"
+              >
+                {deletingAcct
+                  ? lang === 'bm'
+                    ? 'Memadam...'
+                    : 'Deleting...'
+                  : lang === 'bm'
+                    ? 'Padam Akaun'
+                    : 'Delete Account'}
+              </button>
+            </div>
           </div>
         </div>
       )}
-    </>
+
+      {legalTabOpen && (
+        <LegalDocsView
+          lang={lang}
+          initialTab={legalTabOpen}
+          variant="modal"
+          onToggleLang={onToggleLang}
+          onClose={() => setLegalTabOpen(null)}
+        />
+      )}
+    </div>
   );
 };

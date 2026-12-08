@@ -55,23 +55,107 @@
   --color-on-tertiary-container: #fffbff;
 }
 
+/* Dark mode theme token overrides */
+html.dark {
+  color-scheme: dark;
+  --color-surface: #0b1420;
+  --color-background: #0b1420;
+  --color-surface-bright: #121e2e;
+  --color-surface-dim: #070e17;
+  --color-surface-container-lowest: #111c2b;
+  --color-surface-container-low: #162336;
+  --color-surface-container: #1b2b41;
+  --color-surface-container-high: #22354f;
+  --color-surface-container-highest: #293f5d;
+  --color-surface-variant: #253852;
+  --color-on-surface: #eaf1ff;
+  --color-on-background: #eaf1ff;
+  --color-on-surface-variant: #9db0c7;
+  --color-outline: #7c90a6;
+  --color-outline-variant: #2d4059;
+  --color-primary: #4fd1c5;
+  --color-primary-container: #008378;
+  --color-on-primary: #042420;
+  --color-on-primary-container: #f4fffc;
+  --color-primary-fixed: #0d3f3a;
+  --color-primary-fixed-dim: #2b6b63;
+  --color-on-primary-fixed: #b8fbf2;
+  --color-on-primary-fixed-variant: #7dece0;
+  --color-secondary-fixed: #3d2a0d;
+  --color-secondary-fixed-dim: #5e4114;
+  --color-on-secondary-fixed: #ffddb8;
+  --color-on-secondary-fixed-variant: #ffc678;
+  --color-on-secondary-container: #ffddb8;
+  --color-tertiary-fixed: #3f2014;
+  --color-on-tertiary-fixed-variant: #ffb59a;
+  --color-error-container: #4a1419;
+  --color-on-error-container: #ffdad6;
+  --color-danger: #fb7185;
+  --color-success: #34d399;
+  --color-warning: #fbbf24;
+  --color-inverse-surface: #eaf1ff;
+  --color-inverse-on-surface: #0b1420;
+}
+
 @layer base {
+  html,
+  body {
+    overflow-x: clip;
+    overscroll-behavior-y: contain;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body,
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar,
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
   body {
     font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     color: var(--color-on-surface);
     background-color: var(--color-surface);
     -webkit-font-smoothing: antialiased;
   }
+
+  button,
+  a,
+  select,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+
+  @media (max-width: 639px) {
+    input:not([type='checkbox']):not([type='radio']),
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
 }
 
-.material-symbols-outlined {
-  font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 24;
-  user-select: none;
+@keyframes smartTipFade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-.material-symbols-filled {
-  font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24;
-  user-select: none;
+.smart-tip-enter {
+  animation: smartTipFade 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .tabular-nums {
@@ -79,19 +163,31 @@
 }
 
 .glass-card {
-  background: rgba(255, 255, 255, 0.74);
+  background: rgba(255, 255, 255, 0.78);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.65);
   box-shadow: 0 8px 24px -4px rgba(15, 23, 42, 0.06);
 }
 
+html.dark .glass-card {
+  background: rgba(17, 28, 43, 0.78);
+  border: 1px solid rgba(79, 209, 197, 0.14);
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.35);
+}
+
 .glass-sidebar {
-  background: rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.84);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border-right: 1px solid rgba(188, 201, 198, 0.35);
   box-shadow: 4px 0 24px -4px rgba(15, 23, 42, 0.04);
+}
+
+html.dark .glass-sidebar {
+  background: rgba(13, 22, 34, 0.88);
+  border-right: 1px solid rgba(45, 64, 89, 0.55);
+  box-shadow: 4px 0 24px -4px rgba(0, 0, 0, 0.35);
 }
 
 .ambient-canvas {
@@ -102,9 +198,23 @@
     #f8f9ff;
 }
 
+html.dark .ambient-canvas {
+  background:
+    radial-gradient(circle at 12% 18%, rgba(0, 131, 120, 0.18) 0%, transparent 44%),
+    radial-gradient(circle at 88% 12%, rgba(34, 53, 79, 0.45) 0%, transparent 48%),
+    radial-gradient(circle at 75% 85%, rgba(79, 209, 197, 0.1) 0%, transparent 50%),
+    #0b1420;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Keyboard accessibility: always show where focus is. */
+:where(button, a, input, select, textarea, summary, [role='button']):focus-visible {
+  outline: 2px solid var(--color-primary, #00685f);
+  outline-offset: 2px;
 }

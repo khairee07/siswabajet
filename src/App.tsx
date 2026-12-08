@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { deleteUser, onAuthStateChanged, signOut, type User } from 'firebase/auth';
+import { CheckCircle2, Loader2, RotateCcw } from 'lucide-react';
+import { aiPost } from './aiClient';
 import { AiAssistantModal } from './components/AiAssistantModal';
 import { AppShell } from './components/AppShell';
 import { AuthView } from './components/AuthView';
-import { BudgetPlanView } from './components/BudgetPlanView';
 import { DashboardView } from './components/DashboardView';
 import { ExpensesView } from './components/ExpensesView';
-import { GroupsView } from './components/GroupsView';
-import { InsightsView } from './components/InsightsView';
+import { GuidedTourModal } from './components/GuidedTourModal';
+import { OnboardingModal } from './components/OnboardingModal';
 import { QuickAddModal } from './components/QuickAddModal';
 import { ReceiptScannerModal } from './components/ReceiptScannerModal';
 import type { SplitBillDraft } from './components/SplitBillWizard';
@@ -17,97 +18,288 @@ import {
   fsAddExpense,
   fsAddGroupMember,
   fsAddIncomeSource,
-  fsClearAllUserData,
   fsCreateGroup,
-  fsCreateSettlements,
+  fsCreateGroupBillAndSettlements,
+  fsDeleteAllAccountData,
+  fsDeleteCategory,
   fsDeleteExpense,
+  fsDeleteGroupAndAllData,
   fsDeleteIncomeSource,
-  fsLoadSampleBudget,
+  fsDeleteRecurring,
+  fsDeleteSavingsGoal,
+  fsProcessDueRecurringTransactions,
   fsReplaceCommitments,
+  fsRestoreGroupData,
   fsSaveAiInsights,
+  fsSaveCategory,
+  fsSaveRecurring,
+  fsSaveSavingsGoal,
+  fsUpdateExpense,
   fsUpdateSettlementStatus,
   fsUpdateUserFields,
   subscribeUserBudgetData,
 } from './firebaseSync';
 import { t } from './i18n';
 import {
+  computeAppAlerts,
   computeMetrics,
+  computeWeeklySummary,
+  downloadFullUserDataJson,
   EMPTY_STATE,
   formatRM,
-  loadPreferredLang,
-  savePreferredLang,
+  getCycleKeyForDate,
+  getMalaysiaDateParts,
+  hasCompletedGuidedTour,
+  loadLocalPrefs,
+  markGuidedTourCompleted,
+  msUntilNextMalaysiaMidnight,
+  pickSmartMoneyTip,
+  saveLocalPrefs,
+  shiftMonthKey,
 } from './store';
 import type {
   AppState,
+  BudgetCycleMode,
+  CategoryBudget,
   Expense,
   ExpenseCategory,
   FixedCommitment,
+  GroupBill,
   GroupSettlement,
   Housemate,
   IncomeSource,
+  IncomeSourceType,
+  Language,
   NavTab,
   PaymentMethod,
+  RecurringTransaction,
+  ReminderPreferences,
+  SavingsGoal,
   SplitGroup,
 } from './types';
 
+const BudgetPlanView = lazy(() =>
+  import('./components/BudgetPlanView').then((m) => ({
+    default: m.BudgetPlanView,
+  })),
+);
+const InsightsView = lazy(() =>
+  import('./components/InsightsView').then((m) => ({
+    default: m.InsightsView,
+  })),
+);
+const GroupsView = lazy(() =>
+  import('./components/GroupsView').then((m) => ({ default: m.GroupsView })),
+);
+
+interface UndoActionState {
+  id: number;
+  message: string;
+  undo: () => Promise<void> | void;
+}
+
 export default function App() {
+  const initialPrefs = loadLocalPrefs();
   const [state, setState] = useState<AppState>(() => ({
     ...EMPTY_STATE,
-    lang: loadPreferredLang(),
+    lang: initialPrefs.lang,
+    user: {
+      ...EMPTY_STATE.user,
+      theme: initialPrefs.theme,
+    },
   }));
+
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [firestoreError, setFirestoreError] = useState<Error | null>(null);
 
+  const [now, setNow] = useState<Date>(() => new Date());
+  const todayParts = useMemo(() => getMalaysiaDateParts(now), [now]);
+  const showToastRef = useRef<(msg: string) => void>(() => {});
+  const langRef = useRef<Language>(initialPrefs.lang);
+  const currentPeriodKey = useMemo(
+    () =>
+      getCycleKeyForDate(
+        todayParts.dateKey,
+        state.user.budgetCycleMode,
+        state.user.paydayDay,
+      ),
+    [todayParts.dateKey, state.user.budgetCycleMode, state.user.paydayDay],
+  );
+  const prevPeriodKeyRef = useRef<string>(currentPeriodKey);
+  const [selectedMonthKey, setSelectedMonthKey] = useState<string>(
+    () =>
+      getCycleKeyForDate(
+        getMalaysiaDateParts().dateKey,
+        EMPTY_STATE.user.budgetCycleMode,
+        EMPTY_STATE.user.paydayDay,
+      ),
+  );
+
+  // Follow the active cycle/month automatically on midnight rollover, profile load, or cycle-mode switch.
+  useEffect(() => {
+    const prevKey = prevPeriodKeyRef.current;
+    prevPeriodKeyRef.current = currentPeriodKey;
+    if (prevKey !== currentPeriodKey) {
+      setSelectedMonthKey((current) => (current === prevKey ? currentPeriodKey : current));
+    }
+  }, [currentPeriodKey]);
+
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [splitWizardOpen, setSplitWizardOpen] = useState(false);
   const [splitWizardDraft, setSplitWizardDraft] = useState<SplitBillDraft | null>(null);
   const [aiChatOpen, setAiChatOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const tourCheckedUidRef = useRef<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [undoSnackbar, setUndoSnackbar] = useState<UndoActionState | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+  const [tipRotation, setTipRotation] = useState(0);
+  const advanceSmartTip = () => setTipRotation((n) => n + 1);
 
-  // Throw structured Firestore errors up to ErrorBoundary
   if (firestoreError) {
     throw firestoreError;
   }
 
-  // Track Firebase Authentication state (login required gate)
+  // Keep "today" correct: re-check when the app wakes up (phones suspend timers while asleep),
+  // on window focus, and every minute, plus an exact timer for Malaysia midnight.
+  useEffect(() => {
+    let midnightTimer: number | null = null;
+
+    const syncNow = () => {
+      const next = new Date();
+      setNow((prev) => {
+        const prevParts = getMalaysiaDateParts(prev);
+        const nextParts = getMalaysiaDateParts(next);
+        // Only replace state when the Malaysian calendar day actually changed.
+        if (prevParts.dateKey === nextParts.dateKey) return prev;
+        return next;
+      });
+    };
+
+    const scheduleMidnightRefresh = () => {
+      midnightTimer = window.setTimeout(() => {
+        syncNow();
+        scheduleMidnightRefresh();
+      }, msUntilNextMalaysiaMidnight(new Date()));
+    };
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') syncNow();
+    };
+
+    scheduleMidnightRefresh();
+    const interval = window.setInterval(syncNow, 60_000);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', syncNow);
+    window.addEventListener('online', syncNow);
+    return () => {
+      if (midnightTimer) window.clearTimeout(midnightTimer);
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', syncNow);
+      window.removeEventListener('online', syncNow);
+    };
+  }, []);
+
+  // Sync dark mode class on <html> and save local preferences
+  useEffect(() => {
+    const root = document.documentElement;
+    if (state.user.theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    saveLocalPrefs(state.lang, state.user.theme);
+  }, [state.lang, state.user.theme]);
+
+  // Firebase Auth listener (preserve hydrated session when Firebase refreshes the same UID)
   const [resolvedDisplayName, setResolvedDisplayName] = useState<string | null>(null);
+  const resolvedDisplayNameRef = useRef<string | null>(null);
+  const prevAuthUidRef = useRef<string | null>(null);
+  const startedNewAccountUidRef = useRef<string | null>(null);
+  const autoHealedOnboardingUidRef = useRef<string | null>(null);
+  const [hydratedCollections, setHydratedCollections] = useState<{
+    uid: string | null;
+    categories: boolean;
+    expenses: boolean;
+    income: boolean;
+  }>({
+    uid: null,
+    categories: false,
+    expenses: false,
+    income: false,
+  });
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
       setFirebaseUser(fbUser);
       setAuthReady(true);
       if (fbUser) {
+        const isSameUser = prevAuthUidRef.current === fbUser.uid;
+        prevAuthUidRef.current = fbUser.uid;
         const pendingName = consumePendingSignupName();
-        const displayName = pendingName || fbUser.displayName || 'Siswa User';
+        const displayName =
+          pendingName || fbUser.displayName || resolvedDisplayNameRef.current || 'Siswa User';
         const firstName = displayName.split(' ')[0] || 'Siswa';
+        resolvedDisplayNameRef.current = displayName;
         setResolvedDisplayName(displayName);
+
+        if (!isSameUser) {
+          startedNewAccountUidRef.current = null;
+          autoHealedOnboardingUidRef.current = null;
+          setOnboardingDismissed(false);
+          setHydratedCollections({
+            uid: fbUser.uid,
+            categories: false,
+            expenses: false,
+            income: false,
+          });
+        }
+
         setState((prev) => ({
           ...prev,
           isAuthenticated: true,
+          profileLoaded: isSameUser ? prev.profileLoaded : false,
           user: {
             ...prev.user,
-            name: displayName,
-            firstName,
+            name: isSameUser ? prev.user.name : displayName,
+            firstName: isSameUser ? prev.user.firstName : firstName,
             email: fbUser.email || prev.user.email,
             isGuest: false,
           },
         }));
       } else {
+        prevAuthUidRef.current = null;
+        resolvedDisplayNameRef.current = null;
+        startedNewAccountUidRef.current = null;
+        autoHealedOnboardingUidRef.current = null;
         setResolvedDisplayName(null);
+        setHydratedCollections({
+          uid: null,
+          categories: false,
+          expenses: false,
+          income: false,
+        });
         setState((prev) => ({
           ...EMPTY_STATE,
           lang: prev.lang,
+          user: { ...EMPTY_STATE.user, theme: prev.user.theme },
           isAuthenticated: false,
+          profileLoaded: false,
         }));
         setActiveTab('dashboard');
+        setTipRotation(0);
       }
     });
     return unsubscribe;
   }, []);
 
-  // Bootstrap and subscribe to Cloud Firestore when authenticated via Firebase
+  // Bootstrap and subscribe to Cloud Firestore
   const firebaseUid = firebaseUser?.uid ?? null;
   useEffect(() => {
     if (!authReady || !firebaseUid || !firebaseUser) return;
@@ -118,10 +310,11 @@ export default function App() {
     void bootstrapUserFirestore(
       firebaseUid,
       {
-        displayName: resolvedDisplayName || firebaseUser.displayName,
+        displayName: resolvedDisplayNameRef.current || resolvedDisplayName || firebaseUser.displayName,
         email: firebaseUser.email,
       },
       state.lang,
+      state.user.theme,
     )
       .then(() => {
         if (cancelled) return;
@@ -129,6 +322,7 @@ export default function App() {
           onProfile: (profile) => {
             setState((prev) => ({
               ...prev,
+              profileLoaded: true,
               lang: profile.lang,
               savingsGoal: profile.savingsGoal,
               savedThisMonth: profile.savedThisMonth,
@@ -138,6 +332,15 @@ export default function App() {
                 firstName: profile.firstName ?? prev.user.firstName,
                 campus: profile.campus ?? prev.user.campus,
                 paydayDay: profile.paydayDay ?? prev.user.paydayDay,
+                budgetCycleMode: profile.budgetCycleMode ?? prev.user.budgetCycleMode,
+                monthlyAllowance: profile.monthlyAllowance ?? prev.user.monthlyAllowance,
+                carryOverEnabled: profile.carryOverEnabled ?? prev.user.carryOverEnabled,
+                budgetLimitsEnabled: profile.budgetLimitsEnabled ?? prev.user.budgetLimitsEnabled,
+                dailySafeToSpendEnabled:
+                  profile.dailySafeToSpendEnabled ?? prev.user.dailySafeToSpendEnabled,
+                onboardingCompleted: profile.onboardingCompleted ?? prev.user.onboardingCompleted,
+                theme: profile.theme ?? prev.user.theme,
+                reminderPrefs: profile.reminderPrefs ?? prev.user.reminderPrefs,
                 isGuest: false,
               },
             }));
@@ -149,22 +352,41 @@ export default function App() {
               user: { ...prev.user, email },
             }));
           },
+          onCategories: (categories) => {
+            setHydratedCollections((prev) =>
+              prev.uid === firebaseUid ? { ...prev, categories: true } : prev,
+            );
+            setState((prev) => ({ ...prev, categories }));
+          },
           onExpenses: (expenses) => {
+            setHydratedCollections((prev) =>
+              prev.uid === firebaseUid ? { ...prev, expenses: true } : prev,
+            );
             setState((prev) => ({ ...prev, expenses }));
           },
           onIncomeSources: (incomeSources) => {
+            setHydratedCollections((prev) =>
+              prev.uid === firebaseUid ? { ...prev, income: true } : prev,
+            );
             setState((prev) => ({ ...prev, incomeSources }));
           },
           onCommitments: (commitments) => {
             setState((prev) => ({ ...prev, commitments }));
           },
-          onGroups: (groups) => {
+          onRecurring: (recurringItems) => {
+            setState((prev) => ({ ...prev, recurringItems }));
+          },
+          onSavingsGoals: (savingsGoals) => {
+            setState((prev) => ({ ...prev, savingsGoals }));
+          },
+          onGroupsAndBills: (groups, groupBills) => {
             setState((prev) => ({
               ...prev,
               groups,
+              groupBills,
               activeGroupId: groups.some((g) => g.id === prev.activeGroupId)
                 ? prev.activeGroupId
-                : groups[0]?.id ?? '',
+                : (groups[0]?.id ?? ''),
             }));
           },
           onSettlements: (settlements) => {
@@ -175,6 +397,13 @@ export default function App() {
           },
           onFatalError: (err) => {
             setFirestoreError(err);
+          },
+          onLimitReached: () => {
+            showToastRef.current(
+              langRef.current === 'bm'
+                ? 'Had rekod dicapai. Eksport CSV dan padam rekod lama untuk terus guna dengan tepat.'
+                : 'Record limit reached. Export a CSV and delete old records to keep totals accurate.',
+            );
           },
         });
       })
@@ -190,38 +419,82 @@ export default function App() {
     };
   }, [authReady, firebaseUid]);
 
-  // Persist language preference locally
+  // Auto-process due recurring transactions
   useEffect(() => {
-    savePreferredLang(state.lang);
-  }, [state.lang]);
+    if (!firebaseUid || !state.profileLoaded || state.recurringItems.length === 0) return;
+    void fsProcessDueRecurringTransactions(
+      firebaseUid,
+      state.recurringItems,
+      state.lang,
+      todayParts.dateKey,
+    ).catch((err) => {
+      console.error('Recurring processing failed:', err);
+    });
+  }, [firebaseUid, state.profileLoaded, state.recurringItems, state.lang, todayParts.dateKey]);
 
-  const metrics = useMemo(() => computeMetrics(state), [state]);
+  const metrics = useMemo(
+    () => computeMetrics(state, selectedMonthKey, now),
+    [state, selectedMonthKey, now],
+  );
+  const weeklySummary = useMemo(
+    () => computeWeeklySummary(state.expenses, now),
+    [state.expenses, now],
+  );
+  const alerts = useMemo(
+    () => computeAppAlerts(state, metrics, state.lang, now),
+    [state, metrics, now],
+  );
+  const smartTip = useMemo(
+    () =>
+      pickSmartMoneyTip({
+        now,
+        activeTab,
+        topCategoryName: weeklySummary.topCategory?.name ?? null,
+        totalOwed: metrics.totalOwed,
+        hasSavingsGoals: state.savingsGoals.length > 0,
+        remaining: metrics.remaining,
+        rotationStep: tipRotation,
+      }),
+    [
+      now,
+      activeTab,
+      weeklySummary.topCategory?.name,
+      metrics.totalOwed,
+      state.savingsGoals.length,
+      metrics.remaining,
+      tipRotation,
+    ],
+  );
   const activeGroup = useMemo(
     () => state.groups.find((g) => g.id === state.activeGroupId) ?? state.groups[0],
     [state.groups, state.activeGroupId],
   );
 
-  const hasAnyData =
-    state.expenses.length > 0 ||
-    state.incomeSources.length > 0 ||
-    state.commitments.length > 0 ||
-    state.groups.length > 0 ||
-    state.settlements.length > 0 ||
-    state.aiTips.length > 0;
-
   const showToast = (msg: string) => {
     setToastMsg(msg);
-    setTimeout(() => {
+    window.setTimeout(() => {
       setToastMsg((prev) => (prev === msg ? null : prev));
-    }, 2600);
+    }, 2800);
+  };
+
+  showToastRef.current = showToast;
+  langRef.current = state.lang;
+
+  const showUndoSnackbar = (message: string, undo: () => Promise<void> | void) => {
+    if (undoTimerRef.current) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+    const id = Date.now();
+    setUndoSnackbar({ id, message, undo });
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoSnackbar((prev) => (prev?.id === id ? null : prev));
+    }, 5000);
   };
 
   const toggleLanguage = () => {
     const nextLang = state.lang === 'en' ? 'bm' : 'en';
-    setState((prev) => ({
-      ...prev,
-      lang: nextLang,
-    }));
+    setState((prev) => ({ ...prev, lang: nextLang }));
+    advanceSmartTip();
     if (firebaseUid) {
       void fsUpdateUserFields(firebaseUid, { lang: nextLang }).catch((err) =>
         setFirestoreError(err instanceof Error ? err : new Error(String(err))),
@@ -229,53 +502,250 @@ export default function App() {
     }
   };
 
-  const handleAddExpense = (payload: {
-    amount: number;
-    category: ExpenseCategory;
-    paymentMethod: PaymentMethod;
-    description: string;
-    isOneOff: boolean;
-  }) => {
-    const newExpense: Expense = {
-      id: `exp-${Date.now()}`,
-      description: payload.description,
-      amount: payload.amount,
-      category: payload.category,
-      paymentMethod: payload.paymentMethod,
-      dateLabel: state.lang === 'en' ? 'Today, Just now' : 'Hari ini, Sebentar tadi',
-      isToday: true,
-      isOneOff: payload.isOneOff,
-      createdAt: Date.now(),
-    };
+  const toggleTheme = () => {
+    const nextTheme = state.user.theme === 'dark' ? 'light' : 'dark';
     setState((prev) => ({
       ...prev,
-      expenses: [newExpense, ...prev.expenses],
+      user: { ...prev.user, theme: nextTheme },
     }));
+    advanceSmartTip();
     if (firebaseUid) {
-      void fsAddExpense(firebaseUid, newExpense).catch((err) =>
+      void fsUpdateUserFields(firebaseUid, { theme: nextTheme }).catch((err) =>
         setFirestoreError(err instanceof Error ? err : new Error(String(err))),
       );
     }
-    showToast(
-      state.lang === 'en'
-        ? `Added ${formatRM(payload.amount)} · ${payload.description}`
-        : `Ditambah ${formatRM(payload.amount)} · ${payload.description}`,
+  };
+
+  const isDataHydrated =
+    Boolean(firebaseUid) &&
+    state.profileLoaded &&
+    hydratedCollections.uid === firebaseUid &&
+    hydratedCollections.categories &&
+    hydratedCollections.expenses &&
+    hydratedCollections.income;
+
+  const hasSavedRecords =
+    state.incomeSources.length > 0 ||
+    state.expenses.length > 0 ||
+    state.groups.length > 0 ||
+    state.savingsGoals.length > 0 ||
+    state.commitments.length > 0;
+
+  // Onboarding & First-run 4-step Guided Tour (never re-triggers for returning users)
+  const showOnboarding =
+    isDataHydrated &&
+    !state.user.onboardingCompleted &&
+    !onboardingDismissed &&
+    !hasSavedRecords;
+
+  useEffect(() => {
+    if (!firebaseUid) {
+      tourCheckedUidRef.current = null;
+      setTourOpen(false);
+      return;
+    }
+    if (!isDataHydrated) return;
+
+    if (!state.user.onboardingCompleted && !hasSavedRecords && startedNewAccountUidRef.current === null) {
+      startedNewAccountUidRef.current = firebaseUid;
+    }
+
+    if (!state.user.onboardingCompleted && hasSavedRecords && autoHealedOnboardingUidRef.current !== firebaseUid) {
+      autoHealedOnboardingUidRef.current = firebaseUid;
+      setState((prev) => ({
+        ...prev,
+        user: { ...prev.user, onboardingCompleted: true },
+      }));
+      void fsUpdateUserFields(firebaseUid, { onboardingCompleted: true }).catch(() => {});
+    }
+
+    if (showOnboarding) return;
+    if (tourCheckedUidRef.current === firebaseUid) return;
+    tourCheckedUidRef.current = firebaseUid;
+
+    const isReturningUser =
+      (state.user.onboardingCompleted || hasSavedRecords) &&
+      startedNewAccountUidRef.current !== firebaseUid;
+
+    if (isReturningUser) {
+      markGuidedTourCompleted(firebaseUid);
+      return;
+    }
+
+    if (!hasCompletedGuidedTour(firebaseUid)) {
+      setTourOpen(true);
+    }
+  }, [
+    firebaseUid,
+    isDataHydrated,
+    showOnboarding,
+    state.user.onboardingCompleted,
+    hasSavedRecords,
+  ]);
+
+  const handleCompleteGuidedTour = () => {
+    markGuidedTourCompleted(firebaseUid);
+    setTourOpen(false);
+    setActiveTab('dashboard');
+  };
+
+  const handleCompleteOnboarding = async (payload: {
+    name: string;
+    monthlyAllowance: number;
+    sources: IncomeSourceType[];
+  }) => {
+    const firstName = payload.name.split(/\s+/)[0] || 'Siswa';
+    setState((prev) => ({
+      ...prev,
+      user: {
+        ...prev.user,
+        name: payload.name,
+        firstName,
+        monthlyAllowance: payload.monthlyAllowance,
+        onboardingCompleted: true,
+      },
+    }));
+    if (firebaseUid) {
+      await fsUpdateUserFields(firebaseUid, {
+        displayName: payload.name,
+        firstName,
+        monthlyAllowance: payload.monthlyAllowance,
+        onboardingCompleted: true,
+      });
+      const labelMap: Record<IncomeSourceType, string> = {
+        ptptn: 'PTPTN',
+        jpa: 'JPA Scholarship',
+        mara: 'MARA',
+        allowance: state.lang === 'bm' ? 'Elaun Keluarga' : 'Family Allowance',
+        part_time: state.lang === 'bm' ? 'Kerja Sambilan' : 'Part-time',
+        other: state.lang === 'bm' ? 'Lain-lain' : 'Other',
+      };
+      const primarySource = payload.sources[0] || 'allowance';
+      const newSrc: IncomeSource = {
+        id: `inc-${Date.now()}`,
+        name: payload.sources.map((s) => labelMap[s]).join(' + '),
+        monthlyAmount: payload.monthlyAllowance,
+        sourceType: primarySource,
+        icon: 'payments',
+        isRecurring: true,
+        dateMs: Date.now(),
+        dateKey: todayParts.dateKey,
+        monthKey: 'recurring',
+      };
+      await fsAddIncomeSource(firebaseUid, newSrc);
+    }
+    showToast(state.lang === 'bm' ? 'Tetapan bajet disimpan!' : 'Budget setup saved!');
+  };
+
+  const handleSkipOnboarding = async () => {
+    setOnboardingDismissed(true);
+    setState((prev) => ({
+      ...prev,
+      user: { ...prev.user, onboardingCompleted: true },
+    }));
+    if (firebaseUid) {
+      await fsUpdateUserFields(firebaseUid, { onboardingCompleted: true });
+    }
+  };
+
+  // Expense CRUD + 5-second Undo on Delete
+  const handleSaveExpense = (
+    payload: {
+      amount: number;
+      category: ExpenseCategory;
+      paymentMethod: PaymentMethod;
+      description: string;
+      dateKey: string;
+      dateMs: number;
+      monthKey: string;
+      dateLabel: string;
+      isOneOff: boolean;
+    },
+    editingId?: string,
+  ) => {
+    if (editingId) {
+      const existing = state.expenses.find((e) => e.id === editingId);
+      if (!existing) return;
+      const updated: Expense = {
+        ...existing,
+        ...payload,
+        isToday: payload.dateKey === todayParts.dateKey,
+      };
+      setState((prev) => ({
+        ...prev,
+        expenses: prev.expenses.map((e) => (e.id === editingId ? updated : e)),
+      }));
+      if (firebaseUid) {
+        void fsUpdateExpense(firebaseUid, updated).catch((err) =>
+          setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+        );
+      }
+      showToast(
+        state.lang === 'bm'
+          ? `Dikemaskini ${formatRM(payload.amount)}`
+          : `Updated ${formatRM(payload.amount)}`,
+      );
+    } else {
+      const newExpense: Expense = {
+        id: `exp-${Date.now()}`,
+        description: payload.description,
+        amount: payload.amount,
+        category: payload.category,
+        paymentMethod: payload.paymentMethod,
+        dateLabel: payload.dateLabel,
+        dateMs: payload.dateMs,
+        dateKey: payload.dateKey,
+        monthKey: payload.monthKey,
+        isToday: payload.dateKey === todayParts.dateKey,
+        isOneOff: payload.isOneOff,
+        createdAt: Date.now(),
+      };
+      setState((prev) => ({
+        ...prev,
+        expenses: [newExpense, ...prev.expenses],
+      }));
+      if (firebaseUid) {
+        void fsAddExpense(firebaseUid, newExpense).catch((err) =>
+          setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+        );
+      }
+      showToast(
+        state.lang === 'en'
+          ? `Added ${formatRM(payload.amount)} · ${payload.description}`
+          : `Ditambah ${formatRM(payload.amount)} · ${payload.description}`,
+      );
+    }
+    advanceSmartTip();
+  };
+
+  const handleDeleteExpenseWithUndo = (exp: Expense) => {
+    setState((prev) => ({
+      ...prev,
+      expenses: prev.expenses.filter((e) => e.id !== exp.id),
+    }));
+    advanceSmartTip();
+    if (firebaseUid) {
+      void fsDeleteExpense(firebaseUid, exp.id).catch((err) =>
+        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+      );
+    }
+    showUndoSnackbar(
+      state.lang === 'bm'
+        ? `Perbelanjaan "${exp.description}" dipadam`
+        : `Deleted "${exp.description}"`,
+      async () => {
+        setState((prev) => ({
+          ...prev,
+          expenses: [exp, ...prev.expenses].sort((a, b) => b.dateMs - a.dateMs),
+        }));
+        if (firebaseUid) {
+          await fsAddExpense(firebaseUid, exp);
+        }
+      },
     );
   };
 
-  const handleDeleteExpense = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      expenses: prev.expenses.filter((e) => e.id !== id),
-    }));
-    if (firebaseUid) {
-      void fsDeleteExpense(firebaseUid, id).catch((err) =>
-        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
-      );
-    }
-    showToast(state.lang === 'en' ? 'Expense removed' : 'Perbelanjaan dipadam');
-  };
-
+  // Group CRUD + Bug #1 atomic delete + 5-second undo
   const handleCreateGroup = (group: SplitGroup) => {
     setState((prev) => ({
       ...prev,
@@ -288,9 +758,56 @@ export default function App() {
       );
     }
     showToast(
-      state.lang === 'en'
-        ? `Group "${group.name}" created!`
-        : `Kumpulan "${group.name}" dicipta!`,
+      state.lang === 'en' ? `Group "${group.name}" created!` : `Kumpulan "${group.name}" dicipta!`,
+    );
+  };
+
+  const handleDeleteGroup = async (groupId: string) => {
+    const groupSnapshot = state.groups.find((g) => g.id === groupId);
+    if (!groupSnapshot) return;
+    const billsSnapshot = state.groupBills.filter((b) => b.groupId === groupId);
+    const settlementsSnapshot = state.settlements.filter((s) => s.groupId === groupId);
+
+    // Delete in Firestore first so permission or network failures surface cleanly
+    if (firebaseUid) {
+      await fsDeleteGroupAndAllData(firebaseUid, groupId);
+    }
+
+    // Update UI immediately: remove group, bills, settlements, and reset active group / wizard
+    setSplitWizardOpen(false);
+    setSplitWizardDraft(null);
+    setState((prev) => {
+      const remainingGroups = prev.groups.filter((g) => g.id !== groupId);
+      return {
+        ...prev,
+        groups: remainingGroups,
+        groupBills: prev.groupBills.filter((b) => b.groupId !== groupId),
+        settlements: prev.settlements.filter((s) => s.groupId !== groupId),
+        activeGroupId:
+          prev.activeGroupId === groupId ? (remainingGroups[0]?.id ?? '') : prev.activeGroupId,
+      };
+    });
+
+    showUndoSnackbar(
+      state.lang === 'bm'
+        ? `Kumpulan "${groupSnapshot.name}" dipadam`
+        : `Group "${groupSnapshot.name}" deleted`,
+      async () => {
+        setState((prev) => ({
+          ...prev,
+          groups: [...prev.groups, groupSnapshot],
+          groupBills: [...billsSnapshot, ...prev.groupBills],
+          settlements: [...settlementsSnapshot, ...prev.settlements],
+          activeGroupId: groupSnapshot.id,
+        }));
+        if (firebaseUid) {
+          await fsRestoreGroupData(firebaseUid, {
+            group: groupSnapshot,
+            bills: billsSnapshot,
+            settlements: settlementsSnapshot,
+          });
+        }
+      },
     );
   };
 
@@ -306,9 +823,7 @@ export default function App() {
         setFirestoreError(err instanceof Error ? err : new Error(String(err))),
       );
     }
-    showToast(
-      state.lang === 'en' ? `${member.name} added to group!` : `${member.name} ditambah!`,
-    );
+    showToast(state.lang === 'en' ? `${member.name} added to group!` : `${member.name} ditambah!`);
   };
 
   const handleRecordPayment = (settlementId: string) => {
@@ -318,13 +833,7 @@ export default function App() {
     setState((prev) => ({
       ...prev,
       settlements: prev.settlements.map((s) =>
-        s.id === settlementId
-          ? {
-              ...s,
-              status: 'pending_confirmation',
-              paidVia,
-            }
-          : s,
+        s.id === settlementId ? { ...s, status: 'pending_confirmation', paidVia } : s,
       ),
     }));
     if (firebaseUid) {
@@ -333,6 +842,7 @@ export default function App() {
         paidVia,
       }).catch((err) => setFirestoreError(err instanceof Error ? err : new Error(String(err))));
     }
+    advanceSmartTip();
     if (target) {
       showToast(
         state.lang === 'en'
@@ -348,13 +858,7 @@ export default function App() {
     setState((prev) => ({
       ...prev,
       settlements: prev.settlements.map((s) =>
-        s.id === settlementId
-          ? {
-              ...s,
-              status: 'settled',
-              updatedLabel,
-            }
-          : s,
+        s.id === settlementId ? { ...s, status: 'settled', updatedLabel } : s,
       ),
     }));
     if (firebaseUid) {
@@ -363,6 +867,7 @@ export default function App() {
         updatedLabel,
       }).catch((err) => setFirestoreError(err instanceof Error ? err : new Error(String(err))));
     }
+    advanceSmartTip();
     if (target) {
       showToast(
         state.lang === 'en'
@@ -373,69 +878,60 @@ export default function App() {
   };
 
   const handleSaveSplitBill = (payload: {
-    title: string;
-    total: number;
+    bill: GroupBill;
     payer: Housemate;
     settlementsToCreate: Array<Omit<GroupSettlement, 'id'>>;
   }) => {
     const baseTs = Date.now();
-    const created: GroupSettlement[] = payload.settlementsToCreate.map((s, idx) => ({
+    const createdSettlements: GroupSettlement[] = payload.settlementsToCreate.map((s, idx) => ({
       ...s,
       id: `set-${baseTs}-${idx}`,
     }));
     setState((prev) => ({
       ...prev,
-      settlements: [...created, ...prev.settlements],
+      groupBills: [payload.bill, ...prev.groupBills],
+      settlements: [...createdSettlements, ...prev.settlements],
     }));
-    if (firebaseUid && created.length > 0) {
-      void fsCreateSettlements(firebaseUid, created).catch((err) =>
-        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+    if (firebaseUid) {
+      void fsCreateGroupBillAndSettlements(firebaseUid, payload.bill, createdSettlements).catch(
+        (err) => setFirestoreError(err instanceof Error ? err : new Error(String(err))),
       );
     }
     setSplitWizardOpen(false);
     setSplitWizardDraft(null);
+    advanceSmartTip();
     showToast(
       state.lang === 'en'
-        ? `Split "${payload.title}" (${formatRM(payload.total)}) saved!`
-        : `Bil kongsi "${payload.title}" (${formatRM(payload.total)}) disimpan!`,
+        ? `Split "${payload.bill.title}" (${formatRM(payload.bill.total)}) saved!`
+        : `Bil kongsi "${payload.bill.title}" (${formatRM(payload.bill.total)}) disimpan!`,
     );
   };
 
   const handleRefreshAiTips = async () => {
-    const res = await fetch('/api/ai/insights', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        lang: state.lang,
-        summary: {
-          monthlyIncome: metrics.totalIncome,
-          commitments: metrics.totalCommitments,
-          savingsGoal: state.savingsGoal,
-          savedThisMonth: state.savedThisMonth,
-          spentThisMonth: metrics.totalSpent,
-          dailySafeToSpend: Number(metrics.dailySafeToSpend.toFixed(2)),
-          daysLeft: metrics.daysLeft,
-          categoryTotals: metrics.categoryTotals,
-          recentExpenses: state.expenses.slice(0, 6).map((e) => ({
-            description: e.description,
-            amount: e.amount,
-            category: e.category,
-          })),
-          totalOwed: metrics.totalOwed,
-        },
-      }),
+    const data = await aiPost<{ tips?: typeof state.aiTips }>('insights', {
+      lang: state.lang,
+      summary: {
+        monthlyIncome: metrics.totalIncome,
+        commitments: metrics.totalCommitments,
+        savingsGoal: state.savingsGoal,
+        savedThisMonth: state.savedThisMonth,
+        spentThisMonth: metrics.totalSpent,
+        dailySafeToSpend: Number(metrics.dailySafeToSpend.toFixed(2)),
+        daysLeft: metrics.daysLeft,
+        categoryTotals: metrics.categoryTotals,
+        recentExpenses: metrics.monthExpenses.slice(0, 6).map((e) => ({
+          description: e.description,
+          amount: e.amount,
+          category: e.category,
+        })),
+        totalOwed: metrics.totalOwed,
+      },
     });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Failed to generate AI tips.');
-    }
-    if (Array.isArray(data.tips) && data.tips.length > 0) {
-      setState((prev) => ({
-        ...prev,
-        aiTips: data.tips,
-      }));
+    const nextTips = data.tips;
+    if (Array.isArray(nextTips) && nextTips.length > 0) {
+      setState((prev) => ({ ...prev, aiTips: nextTips }));
       if (firebaseUid) {
-        void fsSaveAiInsights(firebaseUid, data.tips).catch((err) =>
+        void fsSaveAiInsights(firebaseUid, nextTips).catch((err) =>
           setFirestoreError(err instanceof Error ? err : new Error(String(err))),
         );
       }
@@ -443,6 +939,7 @@ export default function App() {
     }
   };
 
+  // Settings & Budget CRUD
   const handleAddIncome = (source: Omit<IncomeSource, 'id'>) => {
     const newSrc: IncomeSource = { ...source, id: `inc-${Date.now()}` };
     setState((prev) => ({
@@ -454,7 +951,8 @@ export default function App() {
         setFirestoreError(err instanceof Error ? err : new Error(String(err))),
       );
     }
-    showToast(state.lang === 'en' ? 'Income source added' : 'Sumber pendapatan ditambah');
+    advanceSmartTip();
+    showToast(state.lang === 'en' ? 'Income added' : 'Pendapatan ditambah');
   };
 
   const handleDeleteIncome = (id: string) => {
@@ -469,33 +967,100 @@ export default function App() {
     }
   };
 
-  const handleUpdateCommitments = (next: FixedCommitment[]) => {
-    const prevIds = state.commitments.map((c) => c.id);
+  const handleSaveCategory = (cat: CategoryBudget, isNew: boolean) => {
     setState((prev) => ({
       ...prev,
-      commitments: next,
+      categories: isNew
+        ? [...prev.categories, cat]
+        : prev.categories.map((c) => (c.id === cat.id ? cat : c)),
     }));
+    if (firebaseUid) {
+      void fsSaveCategory(firebaseUid, cat, isNew).catch((err) =>
+        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+      );
+    }
+    advanceSmartTip();
+    showToast(state.lang === 'bm' ? 'Kategori disimpan' : 'Category saved');
+  };
+
+  const handleDeleteCategory = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      categories: prev.categories.filter((c) => c.id !== id),
+    }));
+    if (firebaseUid) {
+      void fsDeleteCategory(firebaseUid, id).catch((err) =>
+        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+      );
+    }
+  };
+
+  const handleUpdateCommitments = (next: FixedCommitment[]) => {
+    const prevIds = state.commitments.map((c) => c.id);
+    setState((prev) => ({ ...prev, commitments: next }));
     if (firebaseUid) {
       void fsReplaceCommitments(firebaseUid, prevIds, next).catch((err) =>
         setFirestoreError(err instanceof Error ? err : new Error(String(err))),
       );
     }
+    advanceSmartTip();
     showToast(state.lang === 'en' ? 'Commitments updated' : 'Komitmen dikemaskini');
   };
 
-  const handleUpdateSavings = (goal: number, saved: number) => {
+  const handleSaveRecurring = (item: RecurringTransaction, isNew: boolean) => {
     setState((prev) => ({
       ...prev,
-      savingsGoal: goal,
-      savedThisMonth: saved,
+      recurringItems: isNew
+        ? [...prev.recurringItems, item]
+        : prev.recurringItems.map((r) => (r.id === item.id ? item : r)),
     }));
     if (firebaseUid) {
-      void fsUpdateUserFields(firebaseUid, {
-        savingsGoal: goal,
-        savedThisMonth: saved,
-      }).catch((err) => setFirestoreError(err instanceof Error ? err : new Error(String(err))));
+      void fsSaveRecurring(firebaseUid, item, isNew).catch((err) =>
+        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+      );
     }
-    showToast(state.lang === 'en' ? 'Savings goal updated' : 'Sasaran simpanan dikemaskini');
+    advanceSmartTip();
+    showToast(state.lang === 'bm' ? 'Jadual berulang disimpan' : 'Recurring schedule saved');
+  };
+
+  const handleDeleteRecurring = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      recurringItems: prev.recurringItems.filter((r) => r.id !== id),
+    }));
+    if (firebaseUid) {
+      void fsDeleteRecurring(firebaseUid, id).catch((err) =>
+        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+      );
+    }
+  };
+
+  const handleSaveSavingsGoal = (goal: SavingsGoal, isNew: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      savingsGoals: isNew
+        ? [...prev.savingsGoals, goal]
+        : prev.savingsGoals.map((g) => (g.id === goal.id ? goal : g)),
+    }));
+    if (firebaseUid) {
+      void fsSaveSavingsGoal(firebaseUid, goal, isNew).catch((err) =>
+        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+      );
+    }
+    advanceSmartTip();
+    showToast(state.lang === 'bm' ? 'Sasaran simpanan disimpan' : 'Savings goal updated');
+  };
+
+  const handleDeleteSavingsGoal = (id: string) => {
+    setState((prev) => ({
+      ...prev,
+      savingsGoals: prev.savingsGoals.filter((g) => g.id !== id),
+    }));
+    if (firebaseUid) {
+      void fsDeleteSavingsGoal(firebaseUid, id).catch((err) =>
+        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+      );
+    }
   };
 
   const handleUpdateProfile = (patch: {
@@ -503,6 +1068,8 @@ export default function App() {
     firstName: string;
     campus: string;
     paydayDay: number;
+    monthlyAllowance: number;
+    carryOverEnabled: boolean;
   }) => {
     setState((prev) => ({
       ...prev,
@@ -512,6 +1079,8 @@ export default function App() {
         firstName: patch.firstName,
         campus: patch.campus,
         paydayDay: patch.paydayDay,
+        monthlyAllowance: patch.monthlyAllowance,
+        carryOverEnabled: patch.carryOverEnabled,
       },
     }));
     if (firebaseUid) {
@@ -520,27 +1089,138 @@ export default function App() {
         firstName: patch.firstName,
         campus: patch.campus,
         paydayDay: patch.paydayDay,
+        monthlyAllowance: patch.monthlyAllowance,
+        carryOverEnabled: patch.carryOverEnabled,
       }).catch((err) => setFirestoreError(err instanceof Error ? err : new Error(String(err))));
     }
+    advanceSmartTip();
     showToast(state.lang === 'en' ? 'Profile updated' : 'Profil dikemaskini');
   };
 
-  const handleLoadSampleData = async () => {
-    if (!firebaseUid) return;
-    await fsLoadSampleBudget(firebaseUid);
+  const handleToggleCarryOver = (enabled: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      user: { ...prev.user, carryOverEnabled: enabled },
+    }));
+    advanceSmartTip();
+    if (firebaseUid) {
+      void fsUpdateUserFields(firebaseUid, { carryOverEnabled: enabled }).catch((err) =>
+        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+      );
+    }
+  };
+
+  const handleToggleBudgetLimits = (enabled: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      user: { ...prev.user, budgetLimitsEnabled: enabled },
+    }));
+    advanceSmartTip();
+    if (firebaseUid) {
+      void fsUpdateUserFields(firebaseUid, { budgetLimitsEnabled: enabled }).catch((err) =>
+        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+      );
+    }
     showToast(
-      state.lang === 'en' ? 'Sample student budget loaded!' : 'Data bajet contoh dimuatkan!',
+      state.lang === 'bm'
+        ? enabled
+          ? 'Had bajet diaktifkan'
+          : 'Had bajet dimatikan'
+        : enabled
+          ? 'Budget limits enabled'
+          : 'Budget limits turned off',
     );
   };
 
-  const handleClearAllData = async () => {
-    if (!firebaseUid) return;
-    await fsClearAllUserData(firebaseUid);
+  const handleToggleDailySafeToSpend = (enabled: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      user: { ...prev.user, dailySafeToSpendEnabled: enabled },
+    }));
+    advanceSmartTip();
+    if (firebaseUid) {
+      void fsUpdateUserFields(firebaseUid, { dailySafeToSpendEnabled: enabled }).catch((err) =>
+        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+      );
+    }
     showToast(
-      state.lang === 'en'
-        ? 'All budget data cleared. Start fresh!'
-        : 'Semua data dikosongkan. Mula baharu!',
+      state.lang === 'bm'
+        ? enabled
+          ? 'Had harian selamat diaktifkan'
+          : 'Had harian selamat dimatikan'
+        : enabled
+          ? 'Daily safe-to-spend enabled'
+          : 'Daily safe-to-spend turned off',
     );
+  };
+
+  const handleUpdateBudgetCycle = (mode: BudgetCycleMode, paydayDay?: number) => {
+    const resolvedPayday = Math.max(
+      1,
+      Math.min(31, Math.round(paydayDay ?? state.user.paydayDay ?? 1)),
+    );
+    setState((prev) => ({
+      ...prev,
+      user: {
+        ...prev.user,
+        budgetCycleMode: mode,
+        paydayDay: resolvedPayday,
+      },
+    }));
+    const nextActiveKey = getCycleKeyForDate(todayParts.dateKey, mode, resolvedPayday);
+    prevPeriodKeyRef.current = nextActiveKey;
+    setSelectedMonthKey(nextActiveKey);
+    advanceSmartTip();
+    if (firebaseUid) {
+      void fsUpdateUserFields(firebaseUid, {
+        budgetCycleMode: mode,
+        paydayDay: resolvedPayday,
+      }).catch((err) => setFirestoreError(err instanceof Error ? err : new Error(String(err))));
+    }
+    showToast(
+      state.lang === 'bm'
+        ? mode === 'payday'
+          ? `Kitaran hari gaji (hari ke-${resolvedPayday}) diaktifkan`
+          : 'Mod bulan kalendar diaktifkan'
+        : mode === 'payday'
+          ? `Payday cycle (day ${resolvedPayday}) enabled`
+          : 'Calendar month mode enabled',
+    );
+  };
+
+  const handleUpdateReminderPrefs = (prefs: ReminderPreferences) => {
+    setState((prev) => ({
+      ...prev,
+      user: { ...prev.user, reminderPrefs: prefs },
+    }));
+    advanceSmartTip();
+    if (firebaseUid) {
+      void fsUpdateUserFields(firebaseUid, { reminderPrefs: prefs }).catch((err) =>
+        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+      );
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (!firebaseUid || !auth.currentUser) return;
+    await fsDeleteAllAccountData(firebaseUid);
+    try {
+      await deleteUser(auth.currentUser);
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code ?? '')
+          : '';
+      if (code === 'auth/requires-recent-login') {
+        await signOut(auth);
+        throw new Error(
+          state.lang === 'bm'
+            ? 'Data telah dipadam. Sila log masuk semula untuk melengkapkan pemadaman akaun.'
+            : 'Data erased. Please sign in again to complete Firebase Auth deletion.',
+        );
+      }
+      throw err;
+    }
   };
 
   const handleSignOut = async () => {
@@ -551,7 +1231,7 @@ export default function App() {
     return (
       <div className="min-h-screen ambient-canvas flex items-center justify-center">
         <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3 text-sm font-semibold text-primary">
-          <span className="material-symbols-outlined animate-spin">progress_activity</span>
+          <Loader2 size={18} className="animate-spin shrink-0" aria-hidden="true" />
           <span>Loading SiswaBajet...</span>
         </div>
       </div>
@@ -560,6 +1240,17 @@ export default function App() {
 
   if (!firebaseUser || !state.isAuthenticated) {
     return <AuthView lang={state.lang} onToggleLang={toggleLanguage} />;
+  }
+
+  if (!isDataHydrated) {
+    return (
+      <div className="min-h-screen ambient-canvas flex items-center justify-center p-6">
+        <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3 text-sm font-semibold text-primary">
+          <Loader2 size={18} className="animate-spin shrink-0" aria-hidden="true" />
+          <span>{state.lang === 'bm' ? 'Memuatkan bajet anda...' : 'Loading your budget...'}</span>
+        </div>
+      </div>
+    );
   }
 
   let breadcrumbParent: string | undefined;
@@ -572,140 +1263,283 @@ export default function App() {
     breadcrumbParent = t(state.lang, 'nav_groups');
     breadcrumbCurrent = splitWizardOpen
       ? `${activeGroup?.name ?? 'Group'} · ${t(state.lang, 'split_bill_title')}`
-      : activeGroup?.name ?? t(state.lang, 'nav_groups');
+      : (activeGroup?.name ?? t(state.lang, 'nav_groups'));
     onBreadcrumbParentClick = () => setSplitWizardOpen(false);
   } else if (activeTab === 'insights') {
     breadcrumbCurrent = t(state.lang, 'nav_insights');
   } else if (activeTab === 'profile') {
-    breadcrumbParent = t(state.lang, 'nav_profile');
     breadcrumbCurrent = t(state.lang, 'income_budget');
-    onBreadcrumbParentClick = () => setActiveTab('profile');
   }
 
   return (
     <>
       <AppShell
         lang={state.lang}
+        now={now}
+        todayMonthKey={currentPeriodKey}
+        selectedMonthKey={selectedMonthKey}
+        cycleMode={state.user.budgetCycleMode}
+        paydayDay={state.user.paydayDay}
+        onShiftMonth={(delta) => {
+          setSelectedMonthKey((prev) => shiftMonthKey(prev, delta));
+          advanceSmartTip();
+        }}
+        onBackToCurrentMonth={() => {
+          setSelectedMonthKey(currentPeriodKey);
+          advanceSmartTip();
+        }}
         activeTab={activeTab}
         breadcrumbCurrent={breadcrumbCurrent}
         breadcrumbParent={breadcrumbParent}
         onBreadcrumbParentClick={onBreadcrumbParentClick}
         onSelectTab={(tab) => {
+          if (tab !== activeTab) {
+            advanceSmartTip();
+          }
           setActiveTab(tab);
           if (tab !== 'groups') {
             setSplitWizardOpen(false);
           }
         }}
-        onToggleLang={toggleLanguage}
-        onOpenQuickAdd={() => setQuickAddOpen(true)}
-        showQuickAddButton={activeTab === 'dashboard' || activeTab === 'expenses'}
+        onOpenQuickAdd={() => {
+          setEditingExpense(null);
+          setQuickAddOpen(true);
+        }}
         user={state.user}
         activeGroup={activeGroup}
         remainingBalance={metrics.remaining}
         daysLeft={metrics.daysLeft}
+        daysRemainingAfterToday={metrics.daysRemainingAfterToday}
+        alerts={alerts}
+        smartTip={smartTip}
+        onCycleSmartTip={advanceSmartTip}
       >
-        {activeTab === 'dashboard' && (
-          <DashboardView
-            lang={state.lang}
-            firstName={state.user.firstName}
-            campus={state.user.campus}
-            dailySafeToSpend={metrics.dailySafeToSpend}
-            leftToday={metrics.leftToday}
-            daysLeft={metrics.daysLeft}
-            monthProgressPct={metrics.monthProgressPct}
-            totalIncome={metrics.totalIncome}
-            totalCommitments={metrics.totalCommitments}
-            totalSpent={metrics.totalSpent}
-            remaining={metrics.remaining}
-            totalOwed={metrics.totalOwed}
-            activeGroupCount={state.groups.length}
-            recentExpenses={state.expenses}
-            onNavigate={(tab) => setActiveTab(tab)}
-            onOpenQuickAdd={() => setQuickAddOpen(true)}
-            onLoadSampleData={() => void handleLoadSampleData()}
-          />
-        )}
+        <Suspense
+          fallback={
+            <div
+              className="flex items-center justify-center py-24"
+              role="status"
+              aria-live="polite"
+            >
+              <Loader2 size={26} className="animate-spin text-primary" aria-hidden="true" />
+              <span className="sr-only">{state.lang === 'bm' ? 'Memuatkan…' : 'Loading…'}</span>
+            </div>
+          }
+        >
+          {activeTab === 'dashboard' && (
+            <DashboardView
+              lang={state.lang}
+              firstName={state.user.firstName}
+              campus={state.user.campus}
+              now={now}
+              selectedMonthKey={selectedMonthKey}
+              cycleMode={state.user.budgetCycleMode}
+              paydayDay={state.user.paydayDay}
+              isCurrentMonth={metrics.isCurrentMonth}
+              isPastMonth={metrics.isPastMonth}
+              hasPeriodRecords={metrics.hasPeriodRecords}
+              onboardingCompleted={state.user.onboardingCompleted}
+              budgetLimitsEnabled={state.user.budgetLimitsEnabled}
+              dailySafeToSpendEnabled={state.user.dailySafeToSpendEnabled}
+              dailySafeToSpend={metrics.dailySafeToSpend}
+              leftToday={metrics.leftToday}
+              daysInMonth={metrics.daysInMonth}
+              daysElapsed={metrics.daysElapsed}
+              daysLeft={metrics.daysLeft}
+              daysRemainingAfterToday={metrics.daysRemainingAfterToday}
+              monthProgressPct={metrics.monthProgressPct}
+              totalIncome={metrics.totalIncome}
+              totalCommitments={metrics.totalCommitments}
+              totalSpent={metrics.totalSpent}
+              remaining={metrics.remaining}
+              carryOverAmount={metrics.carryOverAmount}
+              totalOwed={metrics.totalOwed}
+              activeGroupCount={state.groups.length}
+              categories={state.categories}
+              categoryTotals={metrics.categoryTotals}
+              savingsGoals={state.savingsGoals}
+              recentExpenses={metrics.monthExpenses}
+              weeklySummary={weeklySummary}
+              alerts={alerts}
+              smartTip={smartTip}
+              onCycleSmartTip={advanceSmartTip}
+              onNavigate={(tab) => {
+                if (tab !== activeTab) advanceSmartTip();
+                setActiveTab(tab);
+              }}
+              onOpenQuickAdd={() => {
+                setEditingExpense(null);
+                setQuickAddOpen(true);
+              }}
+              onOpenOnboarding={() => setOnboardingDismissed(false)}
+              onBackToCurrentMonth={() => {
+                setSelectedMonthKey(currentPeriodKey);
+                advanceSmartTip();
+              }}
+            />
+          )}
 
-        {activeTab === 'expenses' && (
-          <ExpensesView
-            lang={state.lang}
-            expenses={state.expenses}
-            onDeleteExpense={handleDeleteExpense}
-            onOpenQuickAdd={() => setQuickAddOpen(true)}
-          />
-        )}
+          {activeTab === 'expenses' && (
+            <ExpensesView
+              lang={state.lang}
+              now={now}
+              expenses={state.expenses}
+              categories={state.categories}
+              selectedMonthKey={selectedMonthKey}
+              cycleRange={metrics.cycleRange}
+              isPastMonth={metrics.isPastMonth}
+              hasPeriodRecords={metrics.hasPeriodRecords}
+              onBackToCurrentMonth={() => setSelectedMonthKey(currentPeriodKey)}
+              onEditExpense={(exp) => {
+                setEditingExpense(exp);
+                setQuickAddOpen(true);
+              }}
+              onDeleteExpense={handleDeleteExpenseWithUndo}
+              onOpenQuickAdd={() => {
+                setEditingExpense(null);
+                setQuickAddOpen(true);
+              }}
+            />
+          )}
 
-        {activeTab === 'groups' && (
-          <GroupsView
-            lang={state.lang}
-            groups={state.groups}
-            activeGroupId={state.activeGroupId}
-            settlements={state.settlements}
-            wizardOpen={splitWizardOpen}
-            wizardDraft={splitWizardDraft}
-            onSelectGroup={(groupId) =>
-              setState((prev) => ({ ...prev, activeGroupId: groupId }))
-            }
-            onCreateGroup={handleCreateGroup}
-            onAddMember={handleAddMember}
-            onOpenWizard={() => {
-              setSplitWizardDraft(null);
-              setSplitWizardOpen(true);
-            }}
-            onCloseWizard={() => {
-              setSplitWizardOpen(false);
-              setSplitWizardDraft(null);
-            }}
-            onRecordPayment={handleRecordPayment}
-            onConfirmSettlement={handleConfirmSettlement}
-            onSaveSplitBill={handleSaveSplitBill}
-            onShowToast={showToast}
-          />
-        )}
+          {activeTab === 'groups' && (
+            <GroupsView
+              lang={state.lang}
+              selectedMonthKey={selectedMonthKey}
+              cycleRange={metrics.cycleRange}
+              groups={state.groups}
+              activeGroupId={state.activeGroupId}
+              groupBills={state.groupBills}
+              settlements={state.settlements}
+              wizardOpen={splitWizardOpen}
+              wizardDraft={splitWizardDraft}
+              onSelectGroup={(groupId) => setState((prev) => ({ ...prev, activeGroupId: groupId }))}
+              onCreateGroup={handleCreateGroup}
+              onDeleteGroup={handleDeleteGroup}
+              onAddMember={handleAddMember}
+              onOpenWizard={() => {
+                setSplitWizardDraft(null);
+                setSplitWizardOpen(true);
+              }}
+              onCloseWizard={() => {
+                setSplitWizardOpen(false);
+                setSplitWizardDraft(null);
+              }}
+              onRecordPayment={handleRecordPayment}
+              onConfirmSettlement={handleConfirmSettlement}
+              onSaveSplitBill={handleSaveSplitBill}
+              onShowToast={showToast}
+            />
+          )}
 
-        {activeTab === 'insights' && (
-          <InsightsView
-            lang={state.lang}
-            totalSpent={metrics.totalSpent}
-            categoryTotals={metrics.categoryTotals}
-            monthlyTrendHistory={state.monthlyTrendHistory}
-            aiTips={state.aiTips}
-            onRefreshAiTips={handleRefreshAiTips}
-            onOpenAiChat={() => setAiChatOpen(true)}
-            onOpenReceiptScanner={() => setScannerOpen(true)}
-          />
-        )}
+          {activeTab === 'insights' && (
+            <InsightsView
+              lang={state.lang}
+              selectedMonthKey={selectedMonthKey}
+              cycleRange={metrics.cycleRange}
+              isPastMonth={metrics.isPastMonth}
+              hasPeriodRecords={metrics.hasPeriodRecords}
+              onBackToCurrentMonth={() => setSelectedMonthKey(currentPeriodKey)}
+              totalIncome={metrics.totalIncome}
+              totalSpent={metrics.totalSpent}
+              dailySafeToSpend={metrics.dailySafeToSpend}
+              dailySafeToSpendEnabled={state.user.dailySafeToSpendEnabled}
+              budgetLimitsEnabled={state.user.budgetLimitsEnabled}
+              categories={state.categories}
+              categoryTotals={metrics.categoryTotals}
+              expenses={state.expenses}
+              aiTips={state.aiTips}
+              onRefreshAiTips={handleRefreshAiTips}
+              onOpenAiChat={() => setAiChatOpen(true)}
+              onOpenReceiptScanner={() => setScannerOpen(true)}
+              onOpenQuickAdd={() => {
+                setEditingExpense(null);
+                setQuickAddOpen(true);
+              }}
+            />
+          )}
 
-        {activeTab === 'profile' && (
-          <BudgetPlanView
-            lang={state.lang}
-            user={state.user}
-            incomeSources={state.incomeSources}
-            commitments={state.commitments}
-            savingsGoal={state.savingsGoal}
-            savedThisMonth={state.savedThisMonth}
-            totalIncome={metrics.totalIncome}
-            totalCommitments={metrics.totalCommitments}
-            netFreeToSpend={metrics.netFreeToSpend}
-            hasAnyData={hasAnyData}
-            onAddIncome={handleAddIncome}
-            onDeleteIncome={handleDeleteIncome}
-            onUpdateCommitments={handleUpdateCommitments}
-            onUpdateSavings={handleUpdateSavings}
-            onUpdateProfile={handleUpdateProfile}
-            onLoadSampleData={handleLoadSampleData}
-            onClearAllData={handleClearAllData}
-            onSignOut={handleSignOut}
-          />
-        )}
+          {activeTab === 'profile' && (
+            <BudgetPlanView
+              lang={state.lang}
+              theme={state.user.theme}
+              user={state.user}
+              categories={state.categories}
+              expenses={state.expenses}
+              incomeSources={state.incomeSources}
+              commitments={state.commitments}
+              recurringItems={state.recurringItems}
+              savingsGoals={state.savingsGoals}
+              totalIncome={metrics.totalIncome}
+              totalCommitments={metrics.totalCommitments}
+              netFreeToSpend={metrics.netFreeToSpend}
+              onToggleLang={toggleLanguage}
+              onToggleTheme={toggleTheme}
+              onToggleCarryOver={handleToggleCarryOver}
+              onToggleBudgetLimits={handleToggleBudgetLimits}
+              onToggleDailySafeToSpend={handleToggleDailySafeToSpend}
+              onUpdateBudgetCycle={handleUpdateBudgetCycle}
+              onUpdateReminderPrefs={handleUpdateReminderPrefs}
+              onAddIncome={handleAddIncome}
+              onDeleteIncome={handleDeleteIncome}
+              onSaveCategory={handleSaveCategory}
+              onDeleteCategory={handleDeleteCategory}
+              onUpdateCommitments={handleUpdateCommitments}
+              onSaveRecurring={handleSaveRecurring}
+              onDeleteRecurring={handleDeleteRecurring}
+              onSaveSavingsGoal={handleSaveSavingsGoal}
+              onDeleteSavingsGoal={handleDeleteSavingsGoal}
+              onUpdateProfile={handleUpdateProfile}
+              onDownloadAllData={() => {
+                downloadFullUserDataJson(state);
+                showToast(
+                  state.lang === 'bm'
+                    ? 'Semua data anda berjaya dimuat turun (JSON)!'
+                    : 'All your data downloaded (JSON)!',
+                );
+              }}
+              onStartGuidedTour={() => {
+                setActiveTab('dashboard');
+                setTourOpen(true);
+              }}
+              onDeleteAccount={handleDeleteAccount}
+              onSignOut={handleSignOut}
+              onShowToast={showToast}
+            />
+          )}
+        </Suspense>
       </AppShell>
 
       {/* Modals */}
+      <OnboardingModal
+        lang={state.lang}
+        isOpen={showOnboarding}
+        initialName={state.user.name}
+        onSkip={handleSkipOnboarding}
+        onComplete={handleCompleteOnboarding}
+      />
+
+      <GuidedTourModal
+        lang={state.lang}
+        isOpen={tourOpen && !showOnboarding}
+        onComplete={handleCompleteGuidedTour}
+        onNavigateTab={(tab) => setActiveTab(tab)}
+      />
+
       <QuickAddModal
         lang={state.lang}
         isOpen={quickAddOpen}
-        onClose={() => setQuickAddOpen(false)}
-        onSave={handleAddExpense}
+        categories={state.categories}
+        expenses={state.expenses}
+        editingExpense={editingExpense}
+        defaultDateKey={
+          selectedMonthKey === currentPeriodKey ? todayParts.dateKey : metrics.cycleRange.startDateKey
+        }
+        onClose={() => {
+          setQuickAddOpen(false);
+          setEditingExpense(null);
+        }}
+        onSave={handleSaveExpense}
       />
 
       <AiAssistantModal
@@ -713,10 +1547,13 @@ export default function App() {
         isOpen={aiChatOpen}
         onClose={() => setAiChatOpen(false)}
         financialContext={{
+          selectedMonthKey,
+          budgetCycleMode: state.user.budgetCycleMode,
+          paydayDay: state.user.paydayDay,
+          cycleRange: `${metrics.cycleRange.startDateKey} to ${metrics.cycleRange.endDateKey}`,
           monthlyIncome: metrics.totalIncome,
           commitments: metrics.totalCommitments,
           savingsGoal: state.savingsGoal,
-          savedThisMonth: state.savedThisMonth,
           spentThisMonth: metrics.totalSpent,
           remainingThisMonth: metrics.remaining,
           dailySafeToSpend: Number(metrics.dailySafeToSpend.toFixed(2)),
@@ -731,7 +1568,7 @@ export default function App() {
         lang={state.lang}
         isOpen={scannerOpen}
         onClose={() => setScannerOpen(false)}
-        onSavePersonalExpense={handleAddExpense}
+        onSavePersonalExpense={(payload) => handleSaveExpense(payload)}
         onSendToSplitWizard={(draft) => {
           setSplitWizardDraft(draft);
           setActiveTab('groups');
@@ -739,13 +1576,33 @@ export default function App() {
         }}
       />
 
+      {/* 5-second Undo Snackbar */}
+      {undoSnackbar && (
+        <div
+          role="status"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-2rem)] flex items-center gap-3 px-4 py-2.5 rounded-xl bg-inverse-surface text-inverse-on-surface shadow-xl text-xs font-semibold"
+        >
+          <span className="truncate">{undoSnackbar.message}</span>
+          <button
+            type="button"
+            onClick={() => {
+              const fn = undoSnackbar.undo;
+              setUndoSnackbar(null);
+              void fn();
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary text-on-primary font-bold hover:opacity-90 shrink-0"
+          >
+            <RotateCcw size={13} />
+            <span>{t(state.lang, 'undo')}</span>
+          </button>
+        </div>
+      )}
+
       {/* Toast Notification */}
-      {toastMsg && (
-        <div className="fixed bottom-20 md:bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-inverse-surface text-inverse-on-surface shadow-lg text-xs font-semibold">
-          <span className="material-symbols-outlined text-[18px] text-primary-fixed-dim">
-            check_circle
-          </span>
-          <span>{toastMsg}</span>
+      {toastMsg && !undoSnackbar && (
+        <div className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-2rem)] flex items-center gap-2 px-4 py-2.5 rounded-xl bg-inverse-surface text-inverse-on-surface shadow-lg text-xs font-semibold">
+          <CheckCircle2 size={16} className="text-primary-fixed-dim shrink-0" />
+          <span className="truncate">{toastMsg}</span>
         </div>
       )}
     </>

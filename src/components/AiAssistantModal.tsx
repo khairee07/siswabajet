@@ -1,4 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Bot, ChevronDown, ChevronUp, Loader2, RotateCcw, Send, Sparkles, Trash2, User, X } from 'lucide-react';
+import { aiPost } from '../aiClient';
+import { BUDGET_QUESTIONS } from '../budgetQuestions';
 import { t } from '../i18n';
 import type { Language } from '../types';
 
@@ -25,65 +28,103 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       role: 'assistant',
       text:
         lang === 'en'
-          ? 'Hi! I am SiswaBajet AI. Ask me about your daily safe-to-spend, campus meal savings, or settling up with housemates.'
-          : 'Hai! Saya SiswaBajet AI. Tanya saya tentang bajet selamat dibelanja harian, tip jimat makan kampus, atau bil rakan serumah.',
+          ? "Hi! I am your SiswaBajet Personal Budget Assistant. Ask me anything about your remaining money, daily safe-to-spend, custom weekly budgets, or savings goals. What's on your mind?"
+          : "Hai! Saya Pembantu Bajet Peribadi SiswaBajet anda. Tanya saya apa sahaja tentang baki wang anda, had selamat harian, bajet mingguan tersuai, atau sasaran simpanan. Ada apa yang boleh saya bantu?",
     },
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
+  const [showAllQuestions, setShowAllQuestions] = useState(false);
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const displayedQuestions = useMemo(() => {
+    return showAllQuestions ? BUDGET_QUESTIONS : BUDGET_QUESTIONS.slice(0, 6);
+  }, [showAllQuestions]);
+
+  // Auto-scroll to bottom of messages
+  useEffect(() => {
+    if (isOpen) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages, loading, isOpen]);
 
   if (!isOpen) return null;
-
-  const starterPrompts =
-    lang === 'en'
-      ? [
-          'Can I afford a RM 25 dinner tonight?',
-          'How do I hit my RM 100 tabung goal faster?',
-          'Summarize my housemate debts',
-        ]
-      : [
-          'Mampu tak saya makan malam RM 25 malam ini?',
-          'Macam mana nak capai tabung RM 100 lebih cepat?',
-          'Ringkaskan hutang rumah sewa saya',
-        ];
 
   const sendMessage = async (textToSend: string) => {
     const trimmed = textToSend.trim();
     if (!trimmed || loading) return;
 
-    const nextMessages: ChatMessage[] = [...messages, { role: 'user', text: trimmed }];
-    setMessages(nextMessages);
-    setInput('');
+    const lastMsg = messages[messages.length - 1];
+    const isRetry = lastMsg && lastMsg.role === 'user' && lastMsg.text === trimmed;
+    const nextMessages: ChatMessage[] = isRetry
+      ? messages
+      : [...messages, { role: 'user', text: trimmed }];
+
+    if (!isRetry) {
+      setMessages(nextMessages);
+      setInput('');
+    }
     setLoading(true);
     setError(null);
 
     try {
-      const res = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: trimmed,
-          history: nextMessages,
-          lang,
-          context: financialContext,
-        }),
+      const data = await aiPost<{ reply?: string }>('chat', {
+        message: trimmed,
+        history: nextMessages,
+        lang,
+        context: financialContext,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to get AI response.');
-      }
-      setMessages((prev) => [...prev, { role: 'assistant', text: data.reply }]);
+      setMessages((prev) => [
+        ...prev,
+        { role: 'assistant', text: data.reply || 'Unable to generate a response right now.' },
+      ]);
+      setLastFailedPrompt(null);
     } catch (err) {
+      setLastFailedPrompt(trimmed);
       setError(err instanceof Error ? err.message : 'Unable to contact AI assistant.');
     } finally {
       setLoading(false);
     }
   };
 
+  const clearChat = () => {
+    setMessages([
+      {
+        role: 'assistant',
+        text:
+          lang === 'en'
+            ? "Conversation cleared. How else can I help with your campus budget today?"
+            : "Perbualan dibersihkan. Ada apa lagi yang boleh saya bantu mengenai bajet kampus anda hari ini?",
+      },
+    ]);
+    setError(null);
+    setLastFailedPrompt(null);
+  };
+
+  // Helper to render markdown-like formatting (bold **text**, RM currency callouts, bullet lists)
+  const renderFormattedText = (content: string) => {
+    const lines = content.split('\n');
+    return lines.map((line, lineIdx) => {
+      // Highlight RM amounts or currency
+      const formattedLine = line.replace(/(RM\s*\d+(?:\.\d{2})?)/g, '<strong class="text-primary font-semibold">$1</strong>');
+      const isBullet = line.trim().startsWith('- ') || line.trim().startsWith('• ');
+      const cleanLine = isBullet ? line.trim().replace(/^[-•]\s*/, '') : line;
+
+      return (
+        <div key={lineIdx} className={`${isBullet ? 'flex items-start gap-2 pl-1 my-1' : 'my-0.5'}`}>
+          {isBullet && <span className="text-primary mt-1 shrink-0">•</span>}
+          <span dangerouslySetInnerHTML={{ __html: isBullet ? cleanLine.replace(/(RM\s*\d+(?:\.\d{2})?)/g, '<strong class="text-primary font-semibold">$1</strong>') : formattedLine }} />
+        </div>
+      );
+    });
+  };
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-on-background/35 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-on-background/35 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -91,81 +132,152 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       <section
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-xl glass-card bg-surface-container-lowest/95 rounded-2xl shadow-2xl border border-surface-container-lowest/70 flex flex-col max-h-[85vh] overflow-hidden"
+        className="w-full max-w-2xl glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl shadow-2xl border border-surface-container-lowest/70 flex flex-col max-h-[94dvh] sm:max-h-[88dvh] pb-[env(safe-area-inset-bottom)] sm:pb-0 overflow-hidden"
       >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-outline-variant/30 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center">
-              <span className="material-symbols-outlined">smart_toy</span>
+        <div className="px-6 py-4 border-b border-outline-variant/30 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center shrink-0 shadow-sm">
+              <Bot size={20} aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-on-surface">{t(lang, 'ask_ai_assistant')}</h2>
-              <p className="text-xs text-on-surface-variant">
-                {lang === 'en'
-                  ? 'Grounded in your live SiswaBajet numbers'
-                  : 'Berdasarkan angka bajet semasa anda'}
+              <h2 className="text-base font-bold text-on-surface">
+                {lang === 'en' ? 'Personal Budget Assistant' : 'Pembantu Bajet Peribadi'}
+              </h2>
+              <p className="text-xs text-on-surface-variant flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
+                <span>
+                  {lang === 'en'
+                    ? 'Gemini 3.5 Flash Lite • Live Math & Advice'
+                    : 'Gemini 3.5 Flash Lite • Pengiraan & Nasihat'}
+                </span>
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:bg-surface-container"
-          >
-            <span className="material-symbols-outlined">close</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-label={lang === 'en' ? 'Clear conversation' : 'Kosongkan perbualan'}
+              onClick={clearChat}
+              title={lang === 'en' ? 'Clear conversation' : 'Kosongkan perbualan'}
+              className="w-9 h-9 rounded-full bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors"
+            >
+              <Trash2 size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-label={lang === 'en' ? 'Close' : 'Tutup'}
+              onClick={onClose}
+              className="w-9 h-9 rounded-full bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors"
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         {/* Messages */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-3">
+        <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {messages.map((m, idx) => (
             <div
               key={idx}
-              className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+              className={`flex items-start gap-3 ${m.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}
             >
               <div
-                className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
+                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-xs shadow-sm ${
                   m.role === 'user'
-                    ? 'bg-primary text-on-primary rounded-br-sm'
-                    : 'bg-surface-container-low text-on-surface rounded-bl-sm'
+                    ? 'bg-primary text-on-primary'
+                    : 'bg-surface-container text-primary border border-outline-variant/30'
                 }`}
               >
-                {m.text}
+                {m.role === 'user' ? <User size={14} /> : <Bot size={15} />}
+              </div>
+              <div
+                className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                  m.role === 'user'
+                    ? 'bg-primary text-on-primary rounded-br-sm shadow-sm'
+                    : 'bg-surface-container-low text-on-surface rounded-bl-sm border border-outline-variant/20 shadow-xs'
+                }`}
+              >
+                {renderFormattedText(m.text)}
               </div>
             </div>
           ))}
 
           {loading && (
-            <div className="flex justify-start">
-              <div className="bg-surface-container-low text-on-surface-variant rounded-2xl px-4 py-3 text-xs font-medium flex items-center gap-2">
-                <span className="material-symbols-outlined text-[16px] animate-spin">
-                  progress_activity
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-full bg-surface-container text-primary border border-outline-variant/30 flex items-center justify-center shrink-0 shadow-sm">
+                <Bot size={15} />
+              </div>
+              <div className="bg-surface-container-low text-on-surface rounded-2xl px-4 py-3 text-xs font-medium flex items-center gap-3 border border-outline-variant/20 shadow-xs">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-primary animate-bounce [animation-delay:-0.3s]"></span>
+                  <span className="w-2 h-2 rounded-full bg-primary animate-bounce [animation-delay:-0.15s]"></span>
+                  <span className="w-2 h-2 rounded-full bg-primary animate-bounce"></span>
+                </div>
+                <span className="text-on-surface-variant font-medium">
+                  {lang === 'en' ? 'Thinking...' : 'Berfikir...'}
                 </span>
-                <span>{lang === 'en' ? 'Thinking...' : 'Sedang berfikir...'}</span>
               </div>
             </div>
           )}
 
           {error && (
-            <div className="p-3 rounded-xl bg-error-container text-on-error-container text-xs font-medium">
-              {error}
+            <div className="p-3.5 rounded-xl bg-error-container text-on-error-container text-xs font-medium flex items-center justify-between gap-3 shadow-sm">
+              <span className="flex-1 leading-relaxed">{error}</span>
+              {lastFailedPrompt && (
+                <button
+                  type="button"
+                  onClick={() => sendMessage(lastFailedPrompt)}
+                  className="px-3 py-1.5 rounded-lg bg-on-error-container text-error-container hover:opacity-90 font-semibold text-xs flex items-center gap-1.5 shrink-0 transition-opacity"
+                >
+                  <RotateCcw size={13} aria-hidden="true" />
+                  <span>{lang === 'bm' ? 'Cuba Semula' : 'Retry'}</span>
+                </button>
+              )}
             </div>
           )}
+          <div ref={messagesEndRef} />
         </div>
 
-        {/* Starter chips */}
-        <div className="px-6 pb-2 flex flex-wrap gap-1.5">
-          {starterPrompts.map((p) => (
+        {/* Dynamic Suggested Questions (30+ questions with Show More / Less) */}
+        <div className="px-6 py-3 border-t border-outline-variant/25 bg-surface-container-low/40 shrink-0">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
+              <Sparkles size={13} className="text-primary" />
+              <span>{lang === 'en' ? 'Suggested Questions' : 'Cadangan Soalan'}</span>
+            </span>
             <button
-              key={p}
               type="button"
-              onClick={() => sendMessage(p)}
-              className="px-3 py-1.5 rounded-full bg-surface-container-low hover:bg-surface-container text-xs font-medium text-primary transition-colors"
+              onClick={() => setShowAllQuestions((v) => !v)}
+              className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1"
             >
-              {p}
+              <span>
+                {showAllQuestions
+                  ? lang === 'en'
+                    ? 'Show Less'
+                    : 'Tunjuk Sedikit'
+                  : lang === 'en'
+                    ? `Show More (${BUDGET_QUESTIONS.length - 6} more)`
+                    : `Tunjuk Lagi (${BUDGET_QUESTIONS.length - 6} lagi)`}
+              </span>
+              {showAllQuestions ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
             </button>
-          ))}
+          </div>
+          <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pb-1">
+            {displayedQuestions.map((q) => {
+              const label = lang === 'bm' ? q.bm : q.en;
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => sendMessage(label)}
+                  className="px-3 py-1.5 rounded-full bg-surface-container-low hover:bg-surface-container text-xs font-medium text-on-surface transition-colors text-left border border-outline-variant/30"
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Input */}
@@ -174,23 +286,28 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
             e.preventDefault();
             sendMessage(input);
           }}
-          className="p-4 border-t border-outline-variant/30 flex items-center gap-2"
+          className="p-4 border-t border-outline-variant/30 flex items-center gap-2 shrink-0 bg-surface-container-lowest"
         >
           <input
+            aria-label={lang === 'en' ? 'Ask anything about your budget' : 'Tanya apa sahaja tentang bajet anda'}
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={
-              lang === 'en' ? 'Ask about your budget...' : 'Tanya tentang bajet anda...'
+              lang === 'en'
+                ? 'e.g. I have RM50 left. Can I survive for two weeks?'
+                : 'cth. Saya ada baki RM50. Bolehkah bertahan dua minggu?'
             }
-            className="flex-1 min-h-[44px] px-4 rounded-xl bg-surface-container-low/70 border border-outline-variant/60 text-sm focus:outline-none focus:border-primary"
+            className="flex-1 min-h-[46px] px-4 rounded-xl bg-surface-container-low/70 border border-outline-variant/60 text-sm focus:outline-none focus:border-primary text-on-surface placeholder:text-outline"
           />
           <button
             type="submit"
+            aria-label={lang === 'en' ? 'Send message' : 'Hantar mesej'}
             disabled={loading || !input.trim()}
-            className="min-h-[44px] px-4 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container disabled:opacity-50 flex items-center gap-1.5"
+            className="min-h-[46px] px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container disabled:opacity-50 flex items-center gap-1.5 shrink-0 shadow-sm"
           >
-            <span className="material-symbols-outlined text-[18px]">send</span>
+            <Send size={17} aria-hidden="true" />
+            <span className="hidden sm:inline">{lang === 'bm' ? 'Hantar' : 'Send'}</span>
           </button>
         </form>
       </section>

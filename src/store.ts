@@ -1,9 +1,116 @@
-import type { AppState, ExpenseCategory, Language } from './types';
+import { translateCategory } from './i18n';
+import { buildXlsxBytesFromTable } from './xlsxExport';
+import type {
+  AppAlert,
+  AppState,
+  BudgetCycleMode,
+  CategoryBudget,
+  Expense,
+  ExpenseCategory,
+  Language,
+  NavTab,
+  PaymentMethod,
+  ReminderPreferences,
+} from './types';
 
-export const STORAGE_KEY = 'siswabajet_prefs_v2';
+export const STORAGE_KEY = 'siswabajet_prefs_v3';
+
+export const DEFAULT_REMINDER_PREFS: ReminderPreferences = {
+  budget80: true,
+  overDailyLimit: true,
+  monthEnd3Days: true,
+  unpaidSplitBill: true,
+  recurringTomorrow: true,
+};
+
+export const DEFAULT_CATEGORIES: CategoryBudget[] = [
+  {
+    id: 'cat-makan',
+    name: 'Makan',
+    nameBm: 'Makan',
+    icon: 'utensils',
+    color: '#00685f',
+    monthlyBudget: 0,
+    isDefault: true,
+    order: 0,
+  },
+  {
+    id: 'cat-transport',
+    name: 'Transport',
+    nameBm: 'Pengangkutan',
+    icon: 'bus',
+    color: '#fea619',
+    monthlyBudget: 0,
+    isDefault: true,
+    order: 1,
+  },
+  {
+    id: 'cat-sewa',
+    name: 'Sewa',
+    nameBm: 'Sewa',
+    icon: 'home',
+    color: '#008378',
+    monthlyBudget: 0,
+    isDefault: true,
+    order: 2,
+  },
+  {
+    id: 'cat-utiliti',
+    name: 'Utiliti',
+    nameBm: 'Utiliti',
+    icon: 'zap',
+    color: '#924628',
+    monthlyBudget: 0,
+    isDefault: true,
+    order: 3,
+  },
+  {
+    id: 'cat-belajar',
+    name: 'Belajar',
+    nameBm: 'Belajar',
+    icon: 'book-open',
+    color: '#2563eb',
+    monthlyBudget: 0,
+    isDefault: true,
+    order: 4,
+  },
+  {
+    id: 'cat-hiburan',
+    name: 'Hiburan',
+    nameBm: 'Hiburan',
+    icon: 'gamepad-2',
+    color: '#7c3aed',
+    monthlyBudget: 0,
+    isDefault: true,
+    order: 5,
+  },
+  {
+    id: 'cat-kesihatan',
+    name: 'Kesihatan',
+    nameBm: 'Kesihatan',
+    icon: 'heart-pulse',
+    color: '#e11d48',
+    monthlyBudget: 0,
+    isDefault: true,
+    order: 6,
+  },
+  {
+    id: 'cat-lain',
+    name: 'Lain-lain',
+    nameBm: 'Lain-lain',
+    icon: 'ellipsis',
+    color: '#475569',
+    monthlyBudget: 0,
+    isDefault: true,
+    order: 7,
+  },
+];
+
+export const PAYMENT_METHODS: PaymentMethod[] = ['Cash', 'DuitNow', 'TNG eWallet', 'Card', 'Bank'];
 
 export const EMPTY_STATE: AppState = {
   isAuthenticated: false,
+  profileLoaded: false,
   lang: 'en',
   user: {
     name: 'Siswa User',
@@ -11,391 +118,340 @@ export const EMPTY_STATE: AppState = {
     email: '',
     campus: 'UiTM Shah Alam',
     paydayDay: 1,
+    budgetCycleMode: 'calendar',
+    monthlyAllowance: 0,
+    carryOverEnabled: true,
+    budgetLimitsEnabled: true,
+    dailySafeToSpendEnabled: true,
+    onboardingCompleted: false,
+    theme: 'light',
+    reminderPrefs: { ...DEFAULT_REMINDER_PREFS },
     isGuest: false,
   },
+  categories: DEFAULT_CATEGORIES,
   expenses: [],
   incomeSources: [],
   commitments: [],
+  recurringItems: [],
+  savingsGoals: [],
   savingsGoal: 0,
   savedThisMonth: 0,
   groups: [],
   activeGroupId: '',
+  groupBills: [],
   settlements: [],
   aiTips: [],
   monthlyTrendHistory: [],
 };
 
-export const INITIAL_STATE: AppState = {
-  isAuthenticated: false,
-  lang: 'en',
-  user: {
-    name: 'Amirul Zulkifli',
-    firstName: 'Amirul',
-    email: 'amirul@uitm.edu.my',
-    campus: 'UiTM Shah Alam',
-    paydayDay: 1,
-    isGuest: false,
-  },
-  expenses: [
-    {
-      id: 'exp-1',
-      description: 'Breakfast · College Cafe',
-      amount: 5.0,
-      category: 'Food & Drink',
-      paymentMethod: 'DuitNow QR',
-      dateLabel: 'Today, 8:30 AM',
-      isToday: true,
-      isOneOff: false,
-      createdAt: Date.now() - 1000 * 60 * 60 * 2,
-    },
-    {
-      id: 'exp-2',
-      description: 'Split: Groceries',
-      amount: 21.92,
-      category: 'Groceries',
-      paymentMethod: 'TNG eWallet',
-      dateLabel: 'Yesterday · Housemates',
-      isToday: false,
-      isOneOff: false,
-      groupTag: 'Housemates',
-      createdAt: Date.now() - 1000 * 60 * 60 * 24,
-    },
-    {
-      id: 'exp-3',
-      description: 'Nasi Kandar Pelita',
-      amount: 16.4,
-      category: 'Food & Drink',
-      paymentMethod: 'DuitNow QR',
-      dateLabel: '2 days ago · Dinner',
-      isToday: false,
-      isOneOff: false,
-      createdAt: Date.now() - 1000 * 60 * 60 * 48,
-    },
-    {
-      id: 'exp-4',
-      description: '99 Speedmart Essentials',
-      amount: 21.43,
-      category: 'Groceries',
-      paymentMethod: 'TNG eWallet',
-      dateLabel: '3 days ago · Household',
-      isToday: false,
-      isOneOff: false,
-      createdAt: Date.now() - 1000 * 60 * 60 * 72,
-    },
-    {
-      id: 'exp-5',
-      description: 'Grab to Komuter Padang Jawa',
-      amount: 14.01,
-      category: 'Transport',
-      paymentMethod: 'TNG eWallet',
-      dateLabel: '4 days ago · Campus',
-      isToday: false,
-      isOneOff: false,
-      createdAt: Date.now() - 1000 * 60 * 60 * 96,
-    },
-    {
-      id: 'exp-6',
-      description: 'Prepaid Data Add-on',
-      amount: 12.0,
-      category: 'Utilities',
-      paymentMethod: 'DuitNow QR',
-      dateLabel: '5 days ago · Mobile',
-      isToday: false,
-      isOneOff: false,
-      createdAt: Date.now() - 1000 * 60 * 60 * 120,
-    },
-    {
-      id: 'exp-7',
-      description: 'Zus Coffee Caramel Macchiato',
-      amount: 12.9,
-      category: 'Food & Drink',
-      paymentMethod: 'TNG eWallet',
-      dateLabel: '6 days ago · Study Session',
-      isToday: false,
-      isOneOff: false,
-      createdAt: Date.now() - 1000 * 60 * 60 * 144,
-    },
-    {
-      id: 'exp-8',
-      description: 'RapidKL & KTM Top-up',
-      amount: 12.0,
-      category: 'Transport',
-      paymentMethod: 'Cash',
-      dateLabel: '7 days ago · Transit',
-      isToday: false,
-      isOneOff: false,
-      createdAt: Date.now() - 1000 * 60 * 60 * 168,
-    },
-    {
-      id: 'exp-9',
-      description: 'Ayam Penyet Medan Selera',
-      amount: 11.5,
-      category: 'Food & Drink',
-      paymentMethod: 'DuitNow QR',
-      dateLabel: '8 days ago · Lunch',
-      isToday: false,
-      isOneOff: false,
-      createdAt: Date.now() - 1000 * 60 * 60 * 192,
-    },
-    {
-      id: 'exp-10',
-      description: 'Coin Laundry Seksyen 7',
-      amount: 8.81,
-      category: 'Utilities',
-      paymentMethod: 'Cash',
-      dateLabel: '9 days ago · Laundry',
-      isToday: false,
-      isOneOff: false,
-      createdAt: Date.now() - 1000 * 60 * 60 * 216,
-    },
-    {
-      id: 'exp-11',
-      description: 'Campus Cafeteria & Mamak Meals',
-      amount: 37.43,
-      category: 'Food & Drink',
-      paymentMethod: 'Cash',
-      dateLabel: '10 days ago · Meals',
-      isToday: false,
-      isOneOff: false,
-      createdAt: Date.now() - 1000 * 60 * 60 * 240,
-    },
-  ],
-  incomeSources: [
-    {
-      id: 'inc-1',
-      name: 'PTPTN Living Allowance',
-      monthlyAmount: 600.0,
-      icon: 'school',
-      isSemesterSmoothed: true,
-      semesterTotal: 2400,
-      semesterMonths: 4,
-    },
-    {
-      id: 'inc-2',
-      name: 'Family Allowance',
-      monthlyAmount: 400.0,
-      icon: 'family_restroom',
-      isSemesterSmoothed: false,
-    },
-  ],
-  commitments: [
-    {
-      id: 'com-1',
-      name: 'House Rent Seksyen 7',
-      amount: 350.0,
-      icon: 'home_work',
-      iconColorClass: 'text-primary',
-    },
-    {
-      id: 'com-2',
-      name: 'TNB & Air Selangor',
-      amount: 60.0,
-      icon: 'bolt',
-      iconColorClass: 'text-warning',
-    },
-    {
-      id: 'com-3',
-      name: 'Unifi & Mobile',
-      amount: 90.0,
-      icon: 'wifi',
-      iconColorClass: 'text-primary',
-    },
-  ],
-  savingsGoal: 100.0,
-  savedThisMonth: 75.0,
-  groups: [
-    {
-      id: 'grp-seksyen7',
-      name: 'Seksyen 7 House',
-      location: '4 housemates · Shah Alam',
-      monthlyPool: 640.0,
-      members: [
-        {
-          id: 'm-aiman',
-          name: 'Aiman',
-          initials: 'A',
-          phone: '013-982 1140',
-          avatarClass: 'bg-primary text-on-primary',
-        },
-        {
-          id: 'm-aisyah',
-          name: 'Aisyah',
-          initials: 'A',
-          phone: '019-441 7721',
-          avatarClass: 'bg-primary-fixed text-on-primary-fixed-variant',
-        },
-        {
-          id: 'm-weijie',
-          name: 'Wei Jie',
-          initials: 'WJ',
-          phone: '012-345 6789',
-          avatarClass: 'bg-tertiary-fixed text-on-tertiary-fixed-variant',
-        },
-        {
-          id: 'm-danial',
-          name: 'Danial',
-          initials: 'D',
-          phone: '017-650 3389',
-          avatarClass: 'bg-surface-container-high text-on-surface',
-        },
-      ],
-    },
-    {
-      id: 'grp-fyp',
-      name: 'FYP Lab Squad',
-      location: '3 coursemates · FSKM',
-      monthlyPool: 180.0,
-      members: [
-        {
-          id: 'm-aiman',
-          name: 'Aiman',
-          initials: 'A',
-          phone: '013-982 1140',
-          avatarClass: 'bg-primary text-on-primary',
-        },
-        {
-          id: 'm-weijie',
-          name: 'Wei Jie',
-          initials: 'WJ',
-          phone: '012-345 6789',
-          avatarClass: 'bg-tertiary-fixed text-on-tertiary-fixed-variant',
-        },
-        {
-          id: 'm-aisyah',
-          name: 'Aisyah',
-          initials: 'A',
-          phone: '019-441 7721',
-          avatarClass: 'bg-primary-fixed text-on-primary-fixed-variant',
-        },
-      ],
-    },
-  ],
-  activeGroupId: 'grp-seksyen7',
-  settlements: [
-    {
-      id: 'set-1',
-      groupId: 'grp-seksyen7',
-      fromMemberId: 'you',
-      fromName: 'You',
-      fromInitials: 'You',
-      toMemberId: 'm-weijie',
-      toName: 'Wei Jie',
-      toInitials: 'WJ',
-      description: 'Utilities & WiFi split',
-      amount: 85.27,
-      duitNowPhone: '012-345 6789',
-      status: 'action_needed',
-    },
-    {
-      id: 'set-2',
-      groupId: 'grp-seksyen7',
-      fromMemberId: 'm-aiman',
-      fromName: 'Aiman',
-      fromInitials: 'AM',
-      toMemberId: 'm-weijie',
-      toName: 'Wei Jie',
-      toInitials: 'WJ',
-      description: 'Groceries & cleaning',
-      amount: 50.0,
-      duitNowPhone: '012-345 6789',
-      status: 'pending_confirmation',
-      paidVia: 'Paid via DuitNow · Today',
-    },
-  ],
-  aiTips: [
-    {
-      icon: 'skillet',
-      badge: '+RM 65/mo',
-      badgeTone: 'success',
-      title: 'Cook with housemates',
-      description:
-        'Sharing 3 dinner meals a week at your kolej/rumah sewa saves ~RM 65/month compared to Mamak delivery.',
-    },
-    {
-      icon: 'directions_car',
-      badge: '+18%',
-      badgeTone: 'warning',
-      title: 'Weekend Grab rides up 18%',
-      description:
-        'Try splitting rides with coursemates or taking the campus shuttle on Saturdays to keep transport under RM 30.',
-    },
-    {
-      icon: 'savings',
-      badge: 'RM 100 Goal',
-      badgeTone: 'success',
-      title: 'On track for RM 100 savings',
-      description:
-        "Mantap! At your current pace, you'll hit your RM 100 tabung goal 4 days before month-end.",
-    },
-  ],
-  monthlyTrendHistory: [],
-};
+// ---------------- Malaysia (Asia/Kuala_Lumpur) Date Helpers ----------------
 
-export function loadPreferredLang(): Language {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return 'en';
-    const parsed = JSON.parse(raw) as { lang?: Language };
-    return parsed.lang === 'bm' ? 'bm' : 'en';
-  } catch {
-    return 'en';
-  }
+export interface MalaysiaDateParts {
+  year: number;
+  month: number; // 1..12
+  day: number; // 1..31
+  hour: number;
+  minute: number;
+  second: number;
+  dayOfWeek: number; // 0..6 (Sun..Sat)
+  dateKey: string; // YYYY-MM-DD
+  monthKey: string; // YYYY-MM
 }
 
-export function savePreferredLang(lang: Language): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ lang }));
-  } catch {
-    // Ignore storage quota errors
+export function getMalaysiaDateParts(date: Date = new Date()): MalaysiaDateParts {
+  const fmt = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    weekday: 'short',
+    hour12: false,
+  });
+  const parts = fmt.formatToParts(date);
+  const map: Record<string, string> = {};
+  for (const p of parts) {
+    if (p.type !== 'literal') map[p.type] = p.value;
   }
+  const year = Number(map.year || 2026);
+  const month = Number(map.month || 1);
+  const day = Number(map.day || 1);
+  const hour = Number(map.hour === '24' ? 0 : map.hour || 0);
+  const minute = Number(map.minute || 0);
+  const second = Number(map.second || 0);
+  const weekdayMap: Record<string, number> = {
+    Sun: 0,
+    Mon: 1,
+    Tue: 2,
+    Wed: 3,
+    Thu: 4,
+    Fri: 5,
+    Sat: 6,
+  };
+  const dayOfWeek = weekdayMap[map.weekday || 'Mon'] ?? 1;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const dateKey = `${year}-${pad(month)}-${pad(day)}`;
+  const monthKey = `${year}-${pad(month)}`;
+  return { year, month, day, hour, minute, second, dayOfWeek, dateKey, monthKey };
 }
 
-export function formatRM(value: number): string {
-  return `RM ${value.toLocaleString('en-MY', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+export function msUntilNextMalaysiaMidnight(now: Date = new Date()): number {
+  const p = getMalaysiaDateParts(now);
+  const elapsedTodayMs = ((p.hour * 60 + p.minute) * 60 + p.second) * 1000;
+  const msInDay = 24 * 60 * 60 * 1000;
+  return Math.max(2000, msInDay - elapsedTodayMs + 2000);
 }
 
-export function getPaydayCycleInfo(paydayDay = 1) {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  const today = now.getDate();
+export function getDaysInMonth(year: number, month1to12: number): number {
+  return new Date(Date.UTC(year, month1to12, 0)).getUTCDate();
+}
 
-  const safePayday = Math.max(1, Math.min(28, Math.round(paydayDay || 1)));
+export function parseMonthKey(monthKey: string): { year: number; month: number } {
+  const [yStr, mStr] = monthKey.split('-');
+  const y = Number(yStr);
+  const m = Number(mStr);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || m < 1 || m > 12) {
+    const now = getMalaysiaDateParts();
+    return { year: now.year, month: now.month };
+  }
+  return { year: y, month: m };
+}
 
-  let cycleStart: Date;
-  let cycleEnd: Date;
+export function shiftMonthKey(monthKey: string, deltaMonths: number): string {
+  const { year, month } = parseMonthKey(monthKey);
+  const d = new Date(Date.UTC(year, month - 1 + deltaMonths, 1));
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
 
-  if (today >= safePayday) {
-    cycleStart = new Date(year, month, safePayday);
-    cycleEnd = new Date(year, month + 1, safePayday);
-  } else {
-    cycleStart = new Date(year, month - 1, safePayday);
-    cycleEnd = new Date(year, month, safePayday);
+export function addDaysToDateKey(dateKey: string, deltaDays: number): string {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const dt = new Date(Date.UTC(y || 2026, (m || 1) - 1, (d || 1) + deltaDays));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+export function computeNextMonthlyDateKey(dateKey: string, dayOfMonth: number): string {
+  const [y, m] = dateKey.split('-').map(Number);
+  const nextMonthDate = new Date(Date.UTC(y, m, 1)); // month is 1-based so m is next month in 0-based
+  const ny = nextMonthDate.getUTCFullYear();
+  const nm = nextMonthDate.getUTCMonth() + 1;
+  const maxDays = getDaysInMonth(ny, nm);
+  const clampedDay = Math.max(1, Math.min(maxDays, dayOfMonth));
+  return `${ny}-${String(nm).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+}
+
+export function dateKeyToMs(dateKey: string): number {
+  const parsed = Date.parse(`${dateKey}T12:00:00+08:00`);
+  return Number.isFinite(parsed) ? parsed : Date.now();
+}
+
+export function formatMalaysiaHeaderDate(lang: Language, now: Date = new Date()): string {
+  return new Intl.DateTimeFormat(lang === 'bm' ? 'ms-MY' : 'en-MY', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(now);
+}
+
+export function formatMonthYearLabel(monthKey: string, lang: Language): string {
+  const { year, month } = parseMonthKey(monthKey);
+  const d = new Date(Date.UTC(year, month - 1, 15));
+  return new Intl.DateTimeFormat(lang === 'bm' ? 'ms-MY' : 'en-MY', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    month: 'long',
+    year: 'numeric',
+  }).format(d);
+}
+
+export function getShortMonthFromKey(monthKey: string, lang: Language): string {
+  const { year, month } = parseMonthKey(monthKey);
+  const d = new Date(Date.UTC(year, month - 1, 15));
+  return new Intl.DateTimeFormat(lang === 'bm' ? 'ms-MY' : 'en-MY', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    month: 'short',
+  }).format(d);
+}
+
+// ---------------- Budget Cycle (Calendar Month vs Payday Cycle) ----------------
+
+export interface BudgetCycleRange {
+  cycleKey: string; // 'YYYY-MM' (calendar month, or start payday's YYYY-MM in payday mode)
+  mode: BudgetCycleMode;
+  paydayDay: number;
+  startDateKey: string; // YYYY-MM-DD (inclusive)
+  endDateKey: string; // YYYY-MM-DD (inclusive)
+  nextPaydayKey: string; // YYYY-MM-DD
+  daysInCycle: number;
+}
+
+export function clampPaydayDay(year: number, month1to12: number, paydayDay: number): number {
+  const safe = Math.max(1, Math.min(31, Math.round(paydayDay || 1)));
+  return Math.min(safe, getDaysInMonth(year, month1to12));
+}
+
+export function getPaydayDateKey(monthKey: string, paydayDay: number): string {
+  const { year, month } = parseMonthKey(monthKey);
+  const day = clampPaydayDay(year, month, paydayDay);
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+export function diffDateKeys(fromDateKey: string, toDateKey: string): number {
+  const [y1, m1, d1] = fromDateKey.split('-').map(Number);
+  const [y2, m2, d2] = toDateKey.split('-').map(Number);
+  const utc1 = Date.UTC(y1 || 2026, (m1 || 1) - 1, d1 || 1);
+  const utc2 = Date.UTC(y2 || 2026, (m2 || 1) - 1, d2 || 1);
+  return Math.round((utc2 - utc1) / 86_400_000);
+}
+
+export function getBudgetCycleRange(
+  cycleKey: string,
+  mode: BudgetCycleMode = 'calendar',
+  paydayDay = 1,
+): BudgetCycleRange {
+  const normalizedPayday = Math.max(1, Math.min(31, Math.round(paydayDay || 1)));
+  if (mode === 'calendar') {
+    const { year, month } = parseMonthKey(cycleKey);
+    const days = getDaysInMonth(year, month);
+    const startDateKey = `${year}-${String(month).padStart(2, '0')}-01`;
+    const endDateKey = `${year}-${String(month).padStart(2, '0')}-${String(days).padStart(2, '0')}`;
+    const nextPaydayKey = addDaysToDateKey(endDateKey, 1);
+    return {
+      cycleKey: `${year}-${String(month).padStart(2, '0')}`,
+      mode,
+      paydayDay: normalizedPayday,
+      startDateKey,
+      endDateKey,
+      nextPaydayKey,
+      daysInCycle: days,
+    };
   }
 
-  const msPerDay = 1000 * 60 * 60 * 24;
-  const totalDays = Math.max(1, Math.round((cycleEnd.getTime() - cycleStart.getTime()) / msPerDay));
-  const todayMid = new Date(year, month, today);
-  const elapsedDays = Math.max(
-    1,
-    Math.round((todayMid.getTime() - cycleStart.getTime()) / msPerDay) + 1,
-  );
-  const daysLeft = Math.max(1, totalDays - elapsedDays + 1);
-  const monthProgressPct = Math.max(1, Math.min(100, Math.round((elapsedDays / totalDays) * 100)));
+  const startDateKey = getPaydayDateKey(cycleKey, normalizedPayday);
+  const nextCycleKey = shiftMonthKey(cycleKey, 1);
+  const nextPaydayKey = getPaydayDateKey(nextCycleKey, normalizedPayday);
+  const endDateKey = addDaysToDateKey(nextPaydayKey, -1);
+  const daysInCycle = Math.max(1, diffDateKeys(startDateKey, nextPaydayKey));
 
   return {
-    daysLeft,
-    monthProgressPct,
-    totalDays,
-    safePayday,
+    cycleKey,
+    mode,
+    paydayDay: normalizedPayday,
+    startDateKey,
+    endDateKey,
+    nextPaydayKey,
+    daysInCycle,
   };
 }
 
-export function getDynamicGreeting(lang: Language): string {
-  const hour = new Date().getHours();
+export function getCycleKeyForDate(
+  dateKey: string,
+  mode: BudgetCycleMode = 'calendar',
+  paydayDay = 1,
+): string {
+  const mKey = dateKey.slice(0, 7);
+  if (mode === 'calendar') return mKey;
+  const paydayInMonth = getPaydayDateKey(mKey, paydayDay);
+  if (dateKey >= paydayInMonth) return mKey;
+  return shiftMonthKey(mKey, -1);
+}
+
+export function isDateInCycle(dateKey: string, range: BudgetCycleRange): boolean {
+  return dateKey >= range.startDateKey && dateKey <= range.endDateKey;
+}
+
+export function formatCycleLabel(
+  cycleKey: string,
+  mode: BudgetCycleMode,
+  paydayDay: number,
+  lang: Language,
+): string {
+  if (mode === 'calendar') {
+    return formatMonthYearLabel(cycleKey, lang);
+  }
+  const range = getBudgetCycleRange(cycleKey, 'payday', paydayDay);
+  const locale = lang === 'bm' ? 'ms-MY' : 'en-MY';
+  const startYear = range.startDateKey.slice(0, 4);
+  const endYear = range.endDateKey.slice(0, 4);
+  const startFmt = new Intl.DateTimeFormat(locale, {
+    timeZone: 'Asia/Kuala_Lumpur',
+    day: 'numeric',
+    month: 'short',
+    ...(startYear !== endYear ? { year: 'numeric' } : {}),
+  }).format(new Date(dateKeyToMs(range.startDateKey)));
+  const endFmt = new Intl.DateTimeFormat(locale, {
+    timeZone: 'Asia/Kuala_Lumpur',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(dateKeyToMs(range.endDateKey)));
+  return `${startFmt} – ${endFmt}`;
+}
+
+export function formatShortDayMonth(dateKey: string, lang: Language): string {
+  return new Intl.DateTimeFormat(lang === 'bm' ? 'ms-MY' : 'en-MY', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date(dateKeyToMs(dateKey)));
+}
+
+export function formatGroupDateHeading(
+  dateKey: string,
+  todayKey: string,
+  yesterdayKey: string,
+  lang: Language,
+): string {
+  if (dateKey === todayKey) return lang === 'bm' ? 'Hari Ini' : 'Today';
+  if (dateKey === yesterdayKey) return lang === 'bm' ? 'Semalam' : 'Yesterday';
+  const ms = dateKeyToMs(dateKey);
+  return new Intl.DateTimeFormat(lang === 'bm' ? 'ms-MY' : 'en-MY', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(ms));
+}
+
+export function formatShortDate(dateKey: string, lang: Language): string {
+  const ms = dateKeyToMs(dateKey);
+  return new Intl.DateTimeFormat(lang === 'bm' ? 'ms-MY' : 'en-MY', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(ms));
+}
+
+export function formatExpenseDisplayDate(
+  exp: Pick<Expense, 'dateKey' | 'dateMs' | 'dateLabel'>,
+  now: Date,
+  lang: Language,
+): string {
+  const resolvedKey =
+    exp.dateKey && /^\d{4}-\d{2}-\d{2}$/.test(exp.dateKey)
+      ? exp.dateKey
+      : Number.isFinite(exp.dateMs)
+        ? getMalaysiaDateParts(new Date(exp.dateMs)).dateKey
+        : '';
+  if (!resolvedKey) return exp.dateLabel || '';
+  const todayKey = getMalaysiaDateParts(now).dateKey;
+  const yesterdayKey = addDaysToDateKey(todayKey, -1);
+  if (resolvedKey === todayKey) return lang === 'bm' ? 'Hari Ini' : 'Today';
+  if (resolvedKey === yesterdayKey) return lang === 'bm' ? 'Semalam' : 'Yesterday';
+  return formatShortDate(resolvedKey, lang);
+}
+
+export function getDynamicGreeting(lang: Language, now: Date = new Date()): string {
+  const { hour } = getMalaysiaDateParts(now);
   if (lang === 'bm') {
     if (hour < 12) return 'Selamat pagi';
     if (hour < 18) return 'Selamat petang';
@@ -407,70 +463,1725 @@ export function getDynamicGreeting(lang: Language): string {
 }
 
 export function getMonthLabel(lang: Language): string {
-  return new Intl.DateTimeFormat(lang === 'bm' ? 'ms-MY' : 'en-MY', {
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date());
+  return formatMonthYearLabel(getMalaysiaDateParts().monthKey, lang);
 }
 
 export function getShortMonth(lang: Language, offsetMonths = 0): string {
-  const d = new Date();
-  d.setMonth(d.getMonth() + offsetMonths);
-  return new Intl.DateTimeFormat(lang === 'bm' ? 'ms-MY' : 'en-MY', {
-    month: 'short',
-  }).format(d);
+  const key = shiftMonthKey(getMalaysiaDateParts().monthKey, offsetMonths);
+  return getShortMonthFromKey(key, lang);
 }
 
-export function computeMetrics(state: AppState) {
-  const totalIncome = state.incomeSources.reduce((acc, s) => acc + s.monthlyAmount, 0);
-  const totalCommitments = state.commitments.reduce((acc, c) => acc + c.amount, 0);
-  const totalSpent = state.expenses.reduce((acc, e) => acc + e.amount, 0);
-  const nonOneOffSpent = state.expenses.reduce((acc, e) => acc + (e.isOneOff ? 0 : e.amount), 0);
-  const spentToday = state.expenses.reduce(
-    (acc, e) => acc + (e.isToday && !e.isOneOff ? e.amount : 0),
+// ---------------- Formatting & Validation Helpers ----------------
+
+export function formatRM(value: number): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  return `RM ${safe.toLocaleString('en-MY', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export function validateAmountInput(
+  raw: string,
+  lang: Language,
+  options?: { allowZero?: boolean; max?: number },
+): { valid: boolean; value: number; error?: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return {
+      valid: false,
+      value: 0,
+      error: lang === 'bm' ? 'Sila masukkan jumlah dalam RM.' : 'Please enter an amount in RM.',
+    };
+  }
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) {
+    return {
+      valid: false,
+      value: 0,
+      error:
+        lang === 'bm'
+          ? 'Gunakan nombor sah dengan maksimum 2 tempat perpuluhan.'
+          : 'Enter a valid number with up to 2 decimal places.',
+    };
+  }
+  const num = Number.parseFloat(trimmed);
+  const allowZero = Boolean(options?.allowZero);
+  if (!Number.isFinite(num) || (allowZero ? num < 0 : num <= 0)) {
+    return {
+      valid: false,
+      value: 0,
+      error:
+        lang === 'bm'
+          ? 'Jumlah mestilah lebih daripada RM 0.00.'
+          : 'Amount must be greater than RM 0.00.',
+    };
+  }
+  const max = options?.max ?? 100000;
+  if (num > max) {
+    return {
+      valid: false,
+      value: 0,
+      error:
+        lang === 'bm'
+          ? `Jumlah maksimum ialah ${formatRM(max)}.`
+          : `Maximum amount is ${formatRM(max)}.`,
+    };
+  }
+  return { valid: true, value: Math.round(num * 100) / 100 };
+}
+
+export function sanitizeDecimalDraft(next: string): string {
+  const cleaned = next.replace(/[^0-9.]/g, '');
+  const parts = cleaned.split('.');
+  if (parts.length > 2) {
+    return `${parts[0]}.${parts.slice(1).join('').slice(0, 2)}`;
+  }
+  if (parts.length === 2) {
+    return `${parts[0]}.${parts[1].slice(0, 2)}`;
+  }
+  return cleaned;
+}
+
+export function normalizeCategoryName(cat: string): string {
+  if (cat === 'Food & Drink' || cat === 'Groceries') return 'Makan';
+  if (cat === 'Utilities') return 'Utiliti';
+  return cat;
+}
+
+export function normalizePaymentMethod(pm: string): PaymentMethod {
+  if (pm === 'DuitNow QR') return 'DuitNow';
+  if (pm === 'Debit Card') return 'Card';
+  if (pm === 'Cash' || pm === 'DuitNow' || pm === 'TNG eWallet' || pm === 'Card' || pm === 'Bank') {
+    return pm;
+  }
+  return 'DuitNow';
+}
+
+// ---------------- Local Preferences Persistence ----------------
+
+export function loadLocalPrefs(): { lang: Language; theme: 'light' | 'dark' } {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('siswabajet_prefs_v2');
+    if (!raw) return { lang: 'en', theme: 'light' };
+    const parsed = JSON.parse(raw) as { lang?: Language; theme?: 'light' | 'dark' };
+    return {
+      lang: parsed.lang === 'bm' ? 'bm' : 'en',
+      theme: parsed.theme === 'dark' ? 'dark' : 'light',
+    };
+  } catch {
+    return { lang: 'en', theme: 'light' };
+  }
+}
+
+export function loadPreferredLang(): Language {
+  return loadLocalPrefs().lang;
+}
+
+export function savePreferredLang(lang: Language, theme?: 'light' | 'dark'): void {
+  try {
+    const current = loadLocalPrefs();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ lang, theme: theme ?? current.theme }));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function saveLocalPrefs(lang: Language, theme: 'light' | 'dark'): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ lang, theme }));
+  } catch {
+    // Ignore
+  }
+}
+
+// ---------------- Budget & Monthly Metrics ----------------
+
+export interface MonthlyBudgetMetrics {
+  selectedMonthKey: string;
+  cycleMode: BudgetCycleMode;
+  paydayDay: number;
+  cycleRange: BudgetCycleRange;
+  isCurrentMonth: boolean;
+  isPastMonth: boolean;
+  hasPeriodRecords: boolean;
+  daysInMonth: number;
+  daysElapsed: number;
+  daysLeft: number;
+  daysRemainingAfterToday: number;
+  monthProgressPct: number;
+  baseAllowance: number;
+  monthIncomeEntries: number;
+  carryOverAmount: number;
+  totalIncome: number;
+  totalCommitments: number;
+  monthlySavingsAllocated: number;
+  totalSpent: number;
+  spentToday: number;
+  remaining: number;
+  netFreeToSpend: number;
+  dailySafeToSpend: number;
+  leftToday: number;
+  categoryTotals: Record<string, number>;
+  totalOwed: number;
+  activeSettlementsCount: number;
+  monthExpenses: Expense[];
+}
+
+function isExpenseInRange(e: Expense, range: BudgetCycleRange): boolean {
+  if (e.dateKey) return isDateInCycle(e.dateKey, range);
+  return e.monthKey === range.cycleKey;
+}
+
+function computeCycleIncomeTotal(state: AppState, range: BudgetCycleRange): number {
+  const fromSources = state.incomeSources.reduce((acc, s) => {
+    if (s.isRecurring || s.monthKey === 'recurring' || !s.monthKey) {
+      return acc + s.monthlyAmount;
+    }
+    const matches = s.dateKey ? isDateInCycle(s.dateKey, range) : s.monthKey === range.cycleKey;
+    return matches ? acc + s.monthlyAmount : acc;
+  }, 0);
+  // If user configured monthlyAllowance during onboarding and hasn't created recurring incomeSources matching it, include base allowance
+  return fromSources > 0 ? fromSources : state.user.monthlyAllowance || 0;
+}
+
+const MAX_CARRY_OVER_MONTHS = 36;
+
+function roundMoney(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * Cumulative carry-over into `selectedCycleKey`.
+ * Walks forward from the first cycle/month that has activity, so a balance left over in
+ * an earlier period still counts later even if intermediate periods were quiet.
+ * Never looks past the active current cycle (future cycles inherit what the current cycle ends with).
+ */
+export function computeCarryOver(
+  state: AppState,
+  selectedCycleKey: string,
+  currentCycleKey?: string,
+): number {
+  if (!state.user.carryOverEnabled) return 0;
+
+  const mode: BudgetCycleMode = state.user.budgetCycleMode || 'calendar';
+  const paydayDay = state.user.paydayDay || 1;
+  const resolvedCurrentKey =
+    currentCycleKey ?? getCycleKeyForDate(getMalaysiaDateParts().dateKey, mode, paydayDay);
+
+  let earliest: string | null = null;
+  for (const e of state.expenses) {
+    const key = e.dateKey ? getCycleKeyForDate(e.dateKey, mode, paydayDay) : e.monthKey;
+    if (key && (earliest === null || key < earliest)) earliest = key;
+  }
+  for (const src of state.incomeSources) {
+    if (src.isRecurring || !src.monthKey || src.monthKey === 'recurring') continue;
+    const key = src.dateKey ? getCycleKeyForDate(src.dateKey, mode, paydayDay) : src.monthKey;
+    if (key && (earliest === null || key < earliest)) earliest = key;
+  }
+  if (earliest === null || earliest >= selectedCycleKey) return 0;
+
+  const oldestAllowed = shiftMonthKey(selectedCycleKey, -MAX_CARRY_OVER_MONTHS);
+  let cursor = earliest < oldestAllowed ? oldestAllowed : earliest;
+  const lastCycle =
+    selectedCycleKey <= resolvedCurrentKey
+      ? shiftMonthKey(selectedCycleKey, -1)
+      : resolvedCurrentKey;
+
+  const commitments = state.commitments.reduce((acc, c) => acc + c.amount, 0);
+  const savings = state.savingsGoal || 0;
+
+  let carry = 0;
+  while (cursor <= lastCycle) {
+    const range = getBudgetCycleRange(cursor, mode, paydayDay);
+    const income = computeCycleIncomeTotal(state, range);
+    const spent = state.expenses.reduce(
+      (acc, e) => acc + (isExpenseInRange(e, range) ? e.amount : 0),
+      0,
+    );
+    carry = Math.max(0, roundMoney(carry + income - commitments - savings - spent));
+    cursor = shiftMonthKey(cursor, 1);
+  }
+  return carry;
+}
+
+export function computeMetrics(
+  state: AppState,
+  selectedMonthKey?: string,
+  now: Date = new Date(),
+): MonthlyBudgetMetrics {
+  const today = getMalaysiaDateParts(now);
+  const cycleMode: BudgetCycleMode = state.user.budgetCycleMode || 'calendar';
+  const paydayDay = state.user.paydayDay || 1;
+  const currentCycleKey = getCycleKeyForDate(today.dateKey, cycleMode, paydayDay);
+  const activeCycleKey = selectedMonthKey ?? currentCycleKey;
+  const cycleRange = getBudgetCycleRange(activeCycleKey, cycleMode, paydayDay);
+  const daysInMonth = cycleRange.daysInCycle;
+
+  const isCurrentMonth = activeCycleKey === currentCycleKey;
+  const isPastMonth = activeCycleKey < currentCycleKey;
+
+  const daysLeft = isCurrentMonth
+    ? Math.max(1, diffDateKeys(today.dateKey, cycleRange.nextPaydayKey))
+    : isPastMonth
+      ? 0
+      : daysInMonth;
+
+  const daysRemainingAfterToday = isCurrentMonth
+    ? Math.max(0, diffDateKeys(today.dateKey, cycleRange.endDateKey))
+    : isPastMonth
+      ? 0
+      : daysInMonth;
+
+  const daysElapsed = isCurrentMonth
+    ? Math.max(1, Math.min(daysInMonth, diffDateKeys(cycleRange.startDateKey, today.dateKey) + 1))
+    : isPastMonth
+      ? daysInMonth
+      : 0;
+  const monthProgressPct = Math.max(
     0,
+    Math.min(100, Math.round((daysElapsed / daysInMonth) * 100)),
   );
 
-  const remaining = Math.max(0, totalIncome - totalCommitments - state.savingsGoal - totalSpent);
-  const netFreeToSpend = Math.max(0, totalIncome - totalCommitments - state.savingsGoal);
-  const { daysLeft, monthProgressPct } = getPaydayCycleInfo(state.user.paydayDay);
+  const monthExpenses = state.expenses
+    .filter((e) => isExpenseInRange(e, cycleRange))
+    .slice()
+    .sort((a, b) => b.dateMs - a.dateMs || b.createdAt - a.createdAt);
+  const oneOffIncomeSources = state.incomeSources.filter((s) => {
+    if (s.isRecurring || !s.monthKey || s.monthKey === 'recurring') return false;
+    return s.dateKey ? isDateInCycle(s.dateKey, cycleRange) : s.monthKey === activeCycleKey;
+  });
+  const monthSettlements = state.settlements.filter((s) =>
+    s.dateKey ? isDateInCycle(s.dateKey, cycleRange) : !s.monthKey || s.monthKey === activeCycleKey,
+  );
+  const periodDatedSettlements = state.settlements.filter((s) =>
+    s.dateKey ? isDateInCycle(s.dateKey, cycleRange) : s.monthKey === activeCycleKey,
+  );
+  const monthBills = state.groupBills.filter((b) =>
+    b.dateKey ? isDateInCycle(b.dateKey, cycleRange) : b.monthKey === activeCycleKey,
+  );
+  const hasPeriodRecords =
+    monthExpenses.length > 0 ||
+    oneOffIncomeSources.length > 0 ||
+    periodDatedSettlements.length > 0 ||
+    monthBills.length > 0;
 
+  const isEmptyPastPeriod = isPastMonth && !hasPeriodRecords;
+
+  const totalSpent = monthExpenses.reduce((acc, e) => acc + e.amount, 0);
+  const nonOneOffSpent = monthExpenses.reduce((acc, e) => acc + (e.isOneOff ? 0 : e.amount), 0);
+  const spentToday = isCurrentMonth
+    ? monthExpenses.reduce(
+        (acc, e) => acc + (e.dateKey === today.dateKey && !e.isOneOff ? e.amount : 0),
+        0,
+      )
+    : 0;
+
+  const totalCommitments = isEmptyPastPeriod
+    ? 0
+    : state.commitments.reduce((acc, c) => acc + c.amount, 0);
+
+  const recurringIncomeSources = state.incomeSources.filter(
+    (s) => s.isRecurring || s.monthKey === 'recurring' || !s.monthKey,
+  );
+  const oneOffIncomeThisMonth = oneOffIncomeSources.reduce((acc, s) => acc + s.monthlyAmount, 0);
+  const recurringIncomeSum = isEmptyPastPeriod
+    ? 0
+    : recurringIncomeSources.reduce((acc, s) => acc + s.monthlyAmount, 0);
+
+  const baseAllowance = isEmptyPastPeriod
+    ? 0
+    : recurringIncomeSum > 0
+      ? 0
+      : state.user.monthlyAllowance || 0;
+  const monthIncomeEntries = recurringIncomeSum + oneOffIncomeThisMonth;
+
+  // Optional carry-over: unspent balance rolls forward cycle after cycle (cumulative).
+  const carryOverAmount = isEmptyPastPeriod
+    ? 0
+    : computeCarryOver(state, activeCycleKey, currentCycleKey);
+
+  const totalIncome = baseAllowance + monthIncomeEntries + carryOverAmount;
+  const monthlySavingsAllocated = isEmptyPastPeriod ? 0 : state.savingsGoal || 0;
+  const netFreeToSpend = Math.max(0, totalIncome - totalCommitments - monthlySavingsAllocated);
+  const remaining = isEmptyPastPeriod
+    ? 0
+    : totalIncome - totalCommitments - monthlySavingsAllocated - totalSpent;
+
+  const effectiveDaysLeft = Math.max(1, daysLeft || daysInMonth);
   const remainingForDaily = Math.max(
     0,
-    totalIncome - totalCommitments - state.savingsGoal - nonOneOffSpent,
+    totalIncome - totalCommitments - monthlySavingsAllocated - nonOneOffSpent,
   );
-  const dailySafeToSpend = totalIncome > 0 ? (remainingForDaily + spentToday) / daysLeft : 0;
-  const leftToday = dailySafeToSpend - spentToday;
+  const dailySafeToSpend =
+    totalIncome > 0
+      ? isCurrentMonth
+        ? (remainingForDaily + spentToday) / effectiveDaysLeft
+        : netFreeToSpend / daysInMonth
+      : 0;
+  const leftToday = isCurrentMonth ? dailySafeToSpend - spentToday : dailySafeToSpend;
 
-  const categoryTotals: Record<ExpenseCategory, number> = {
-    'Food & Drink': 0,
-    Groceries: 0,
-    Transport: 0,
-    Utilities: 0,
-  };
-  for (const exp of state.expenses) {
-    categoryTotals[exp.category] = (categoryTotals[exp.category] ?? 0) + exp.amount;
+  const categoryTotals: Record<string, number> = {};
+  for (const cat of state.categories) {
+    categoryTotals[cat.name] = 0;
+  }
+  for (const exp of monthExpenses) {
+    const normalized = normalizeCategoryName(exp.category);
+    categoryTotals[normalized] = (categoryTotals[normalized] ?? 0) + exp.amount;
   }
 
-  const totalOwed = state.settlements
-    .filter((s) => s.status !== 'settled')
-    .reduce((acc, s) => acc + s.amount, 0);
+  const totalOwed = isEmptyPastPeriod
+    ? 0
+    : monthSettlements
+        .filter((s) => s.status !== 'settled')
+        .reduce((acc, s) => acc + s.amount, 0);
 
-  const activeSettlementsCount = state.settlements.filter((s) => s.status !== 'settled').length;
+  const activeSettlementsCount = isEmptyPastPeriod
+    ? 0
+    : monthSettlements.filter((s) => s.status !== 'settled').length;
 
   return {
+    selectedMonthKey: activeCycleKey,
+    cycleMode,
+    paydayDay,
+    cycleRange,
+    isCurrentMonth,
+    isPastMonth,
+    hasPeriodRecords,
+    daysInMonth,
+    daysElapsed,
+    daysLeft,
+    daysRemainingAfterToday,
+    monthProgressPct,
+    baseAllowance,
+    monthIncomeEntries,
+    carryOverAmount,
     totalIncome,
     totalCommitments,
+    monthlySavingsAllocated,
     totalSpent,
     spentToday,
     remaining,
     netFreeToSpend,
-    daysLeft,
-    monthProgressPct,
     dailySafeToSpend,
     leftToday,
     categoryTotals,
     totalOwed,
     activeSettlementsCount,
+    monthExpenses,
   };
 }
+
+// ---------------- Weekly Summary & No-Spend Streak (Asia/Kuala_Lumpur) ----------------
+
+export interface WeeklySummary {
+  todayKey: string;
+  thisWeekStartKey: string; // Monday YYYY-MM-DD
+  thisWeekEndKey: string; // Sunday YYYY-MM-DD
+  lastWeekStartKey: string; // Previous Monday YYYY-MM-DD
+  lastWeekEndKey: string; // Previous Sunday YYYY-MM-DD
+  thisWeekSpent: number;
+  lastWeekSpent: number;
+  deltaAmount: number;
+  deltaPct: number | null;
+  topCategory: {
+    name: string;
+    amount: number;
+    count: number;
+  } | null;
+  bestDay: {
+    dateKey: string;
+    amount: number;
+  } | null;
+  noSpendStreak: number;
+  noSpendDaysThisWeek: number;
+  elapsedDaysThisWeek: number;
+  hasTrackingHistory: boolean;
+  thisWeekCount: number;
+  lastWeekCount: number;
+}
+
+function resolveExpenseDateKey(exp: Expense): string {
+  const rawKey = typeof exp.dateKey === 'string' ? exp.dateKey.trim() : '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(rawKey)) {
+    return rawKey;
+  }
+  const fallbackMs =
+    Number.isFinite(exp.dateMs) && exp.dateMs > 0
+      ? exp.dateMs
+      : Number.isFinite(exp.createdAt) && exp.createdAt > 0
+        ? exp.createdAt
+        : Date.now();
+  return getMalaysiaDateParts(new Date(fallbackMs)).dateKey;
+}
+
+function resolveExpenseTimeMs(exp: Expense, resolvedDateKey: string): number {
+  if (Number.isFinite(exp.createdAt) && exp.createdAt > 0) {
+    const createdKey = getMalaysiaDateParts(new Date(exp.createdAt)).dateKey;
+    if (createdKey === resolvedDateKey) return exp.createdAt;
+  }
+  if (Number.isFinite(exp.dateMs) && exp.dateMs > 0) return exp.dateMs;
+  if (Number.isFinite(exp.createdAt) && exp.createdAt > 0) return exp.createdAt;
+  return 0;
+}
+
+export function formatWeeklyDateRange(startKey: string, endKey: string, lang: Language): string {
+  const locale = lang === 'bm' ? 'ms-MY' : 'en-MY';
+  const crossesYear = startKey.slice(0, 4) !== endKey.slice(0, 4);
+  const startFmt = new Intl.DateTimeFormat(locale, {
+    timeZone: 'Asia/Kuala_Lumpur',
+    day: 'numeric',
+    month: 'short',
+    ...(crossesYear ? { year: 'numeric' } : {}),
+  }).format(new Date(dateKeyToMs(startKey)));
+  const endFmt = new Intl.DateTimeFormat(locale, {
+    timeZone: 'Asia/Kuala_Lumpur',
+    day: 'numeric',
+    month: 'short',
+    ...(crossesYear ? { year: 'numeric' } : {}),
+  }).format(new Date(dateKeyToMs(endKey)));
+  return `${startFmt} – ${endFmt}`;
+}
+
+export function formatShortWeekdayDay(dateKey: string, lang: Language): string {
+  return new Intl.DateTimeFormat(lang === 'bm' ? 'ms-MY' : 'en-MY', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date(dateKeyToMs(dateKey)));
+}
+
+export function computeWeeklySummary(
+  expenses: Expense[],
+  now: Date = new Date(),
+): WeeklySummary {
+  const today = getMalaysiaDateParts(now);
+  const todayKey = today.dateKey;
+  // Monday start: Mon=0 .. Sun=6
+  const daysSinceMonday = (today.dayOfWeek + 6) % 7;
+  const elapsedDaysThisWeek = daysSinceMonday + 1;
+
+  const thisWeekStartKey = addDaysToDateKey(todayKey, -daysSinceMonday);
+  const thisWeekEndKey = addDaysToDateKey(thisWeekStartKey, 6);
+  const lastWeekStartKey = addDaysToDateKey(thisWeekStartKey, -7);
+  const lastWeekEndKey = addDaysToDateKey(thisWeekStartKey, -1);
+
+  let thisWeekSpent = 0;
+  let lastWeekSpent = 0;
+  let thisWeekCount = 0;
+  let lastWeekCount = 0;
+  let earliestDateKey: string | null = null;
+
+  const spentDates = new Set<string>();
+  const thisWeekDailyTotals: Record<string, number> = {};
+  const thisWeekCategoryTotals: Record<string, { amount: number; count: number }> = {};
+
+  for (const exp of expenses) {
+    if (!Number.isFinite(exp.amount) || exp.amount <= 0) continue;
+    const key = resolveExpenseDateKey(exp);
+
+    if (key <= todayKey) {
+      spentDates.add(key);
+      if (earliestDateKey === null || key < earliestDateKey) {
+        earliestDateKey = key;
+      }
+    }
+
+    if (key >= thisWeekStartKey && key <= thisWeekEndKey) {
+      thisWeekSpent += exp.amount;
+      thisWeekCount += 1;
+      thisWeekDailyTotals[key] = (thisWeekDailyTotals[key] ?? 0) + exp.amount;
+
+      const catName = normalizeCategoryName(exp.category);
+      const prevCat = thisWeekCategoryTotals[catName] ?? { amount: 0, count: 0 };
+      thisWeekCategoryTotals[catName] = {
+        amount: prevCat.amount + exp.amount,
+        count: prevCat.count + 1,
+      };
+    } else if (key >= lastWeekStartKey && key <= lastWeekEndKey) {
+      lastWeekSpent += exp.amount;
+      lastWeekCount += 1;
+    }
+  }
+
+  thisWeekSpent = roundMoney(thisWeekSpent);
+  lastWeekSpent = roundMoney(lastWeekSpent);
+  const deltaAmount = roundMoney(thisWeekSpent - lastWeekSpent);
+  const deltaPct =
+    lastWeekSpent > 0 ? Math.round(((thisWeekSpent - lastWeekSpent) / lastWeekSpent) * 100) : null;
+
+  let topCategory: WeeklySummary['topCategory'] = null;
+  for (const [name, info] of Object.entries(thisWeekCategoryTotals)) {
+    const roundedAmt = roundMoney(info.amount);
+    if (
+      !topCategory ||
+      roundedAmt > topCategory.amount ||
+      (roundedAmt === topCategory.amount &&
+        (info.count > topCategory.count ||
+          (info.count === topCategory.count && name.localeCompare(topCategory.name) < 0)))
+    ) {
+      topCategory = { name, amount: roundedAmt, count: info.count };
+    }
+  }
+
+  let noSpendDaysThisWeek = 0;
+  let lowestDay: { dateKey: string; amount: number } | null = null;
+  for (let i = 0; i < elapsedDaysThisWeek; i += 1) {
+    const dKey = addDaysToDateKey(thisWeekStartKey, i);
+    const dayAmt = roundMoney(thisWeekDailyTotals[dKey] ?? 0);
+    if (dayAmt === 0) {
+      noSpendDaysThisWeek += 1;
+    }
+    if (!lowestDay || dayAmt <= lowestDay.amount) {
+      lowestDay = { dateKey: dKey, amount: dayAmt };
+    }
+  }
+  const bestDay = thisWeekCount > 0 ? lowestDay : null;
+
+  const hasTrackingHistory = earliestDateKey !== null;
+  let noSpendStreak = 0;
+  if (hasTrackingHistory && earliestDateKey !== null) {
+    let cursor = todayKey;
+    let guard = 0;
+    while (cursor >= earliestDateKey && !spentDates.has(cursor) && guard < 3660) {
+      noSpendStreak += 1;
+      cursor = addDaysToDateKey(cursor, -1);
+      guard += 1;
+    }
+  }
+
+  return {
+    todayKey,
+    thisWeekStartKey,
+    thisWeekEndKey,
+    lastWeekStartKey,
+    lastWeekEndKey,
+    thisWeekSpent,
+    lastWeekSpent,
+    deltaAmount,
+    deltaPct,
+    topCategory,
+    bestDay,
+    noSpendStreak,
+    noSpendDaysThisWeek,
+    elapsedDaysThisWeek,
+    hasTrackingHistory,
+    thisWeekCount,
+    lastWeekCount,
+  };
+}
+
+// ---------------- In-App Alerts / Reminders ----------------
+
+export function computeAppAlerts(
+  state: AppState,
+  metrics: MonthlyBudgetMetrics,
+  lang: Language,
+  now: Date = new Date(),
+): AppAlert[] {
+  const alerts: AppAlert[] = [];
+  const prefs = state.user.reminderPrefs ?? DEFAULT_REMINDER_PREFS;
+  const today = getMalaysiaDateParts(now);
+  const tomorrowKey = addDaysToDateKey(today.dateKey, 1);
+  const isPaydayMode = metrics.cycleMode === 'payday';
+
+  const budgetLimitsEnabled = state.user.budgetLimitsEnabled !== false;
+  const dailySafeToSpendEnabled = state.user.dailySafeToSpendEnabled !== false;
+
+  if (budgetLimitsEnabled && prefs.budget80 && metrics.netFreeToSpend > 0) {
+    const pct = (metrics.totalSpent / metrics.netFreeToSpend) * 100;
+    if (pct >= 80) {
+      alerts.push({
+        id: 'alert-budget-80',
+        tone: pct >= 100 ? 'danger' : 'warning',
+        title:
+          lang === 'bm'
+            ? isPaydayMode
+              ? `${Math.min(999, Math.round(pct))}% bajet kitaran gaji telah digunakan`
+              : `${Math.min(999, Math.round(pct))}% bajet bulanan telah digunakan`
+            : isPaydayMode
+              ? `${Math.min(999, Math.round(pct))}% of cycle budget used`
+              : `${Math.min(999, Math.round(pct))}% of monthly budget used`,
+        message:
+          lang === 'bm'
+            ? `Anda telah membelanjakan ${formatRM(metrics.totalSpent)} daripada ${formatRM(metrics.netFreeToSpend)}.`
+            : `You have spent ${formatRM(metrics.totalSpent)} out of ${formatRM(metrics.netFreeToSpend)}.`,
+        actionTab: 'insights',
+      });
+    }
+  }
+
+  if (
+    dailySafeToSpendEnabled &&
+    prefs.overDailyLimit &&
+    metrics.isCurrentMonth &&
+    metrics.totalIncome > 0 &&
+    metrics.leftToday < 0
+  ) {
+    alerts.push({
+      id: 'alert-over-daily',
+      tone: 'danger',
+      title: lang === 'bm' ? 'Melebihi had harian hari ini' : 'Over today’s daily limit',
+      message:
+        lang === 'bm'
+          ? `Perbelanjaan hari ini melebihi had sebanyak ${formatRM(Math.abs(metrics.leftToday))}.`
+          : `Today's spending is over your daily safe limit by ${formatRM(Math.abs(metrics.leftToday))}.`,
+      actionTab: 'expenses',
+    });
+  }
+
+  if (prefs.monthEnd3Days && metrics.isCurrentMonth && metrics.daysLeft <= 3) {
+    alerts.push({
+      id: 'alert-month-end',
+      tone: 'info',
+      title: isPaydayMode
+        ? lang === 'bm'
+          ? `Hari gaji dalam ${metrics.daysLeft} hari`
+          : `Payday in ${metrics.daysLeft} day${metrics.daysLeft === 1 ? '' : 's'}`
+        : lang === 'bm'
+          ? `Hujung bulan dalam ${metrics.daysLeft} hari`
+          : `Month ends in ${metrics.daysLeft} day${metrics.daysLeft === 1 ? '' : 's'}`,
+      message: isPaydayMode
+        ? lang === 'bm'
+          ? `Baki kitaran ini: ${formatRM(metrics.remaining)}. Masa sesuai untuk tambah simpanan anda!`
+          : `Remaining this cycle: ${formatRM(metrics.remaining)}. Great time to top up your savings goal!`
+        : lang === 'bm'
+          ? `Baki bulan ini: ${formatRM(metrics.remaining)}. Semak semula sasaran simpanan anda!`
+          : `Remaining this month: ${formatRM(metrics.remaining)}. Great time to top up your savings goal!`,
+      actionTab: 'profile',
+    });
+  }
+
+  if (prefs.unpaidSplitBill) {
+    const unpaid = state.settlements.filter((s) => s.status !== 'settled');
+    if (unpaid.length > 0) {
+      const sum = unpaid.reduce((acc, s) => acc + s.amount, 0);
+      alerts.push({
+        id: 'alert-unpaid-split',
+        tone: 'warning',
+        title:
+          lang === 'bm'
+            ? `${unpaid.length} bil kongsi belum selesai`
+            : `${unpaid.length} unpaid split-bill settlement${unpaid.length > 1 ? 's' : ''}`,
+        message:
+          lang === 'bm'
+            ? `Jumlah belum selesai ialah ${formatRM(sum)} dalam kumpulan anda.`
+            : `Total unsettled split amount is ${formatRM(sum)} across your groups.`,
+        actionTab: 'groups',
+      });
+    }
+  }
+
+  if (prefs.recurringTomorrow) {
+    const dueTomorrow = state.recurringItems.filter(
+      (r) => r.active && r.nextDueDateKey === tomorrowKey,
+    );
+    if (dueTomorrow.length > 0) {
+      const names = dueTomorrow.map((r) => `${r.title} (${formatRM(r.amount)})`).join(', ');
+      alerts.push({
+        id: 'alert-recurring-tomorrow',
+        tone: 'info',
+        title:
+          lang === 'bm' ? 'Bil berulang dijadualkan esok' : 'Recurring transaction due tomorrow',
+        message: names,
+        actionTab: 'profile',
+      });
+    }
+  }
+
+  return alerts;
+}
+
+// ---------------- CSV & Excel (.xlsx) Export ----------------
+
+function escapeCsvCell(val: string | number | boolean, isText = false): string {
+  let s = String(val ?? '').replace(/[\r\n\t]+/g, ' ').trim();
+  // Stop spreadsheet apps from running user text as a formula (CSV injection).
+  if (isText && /^\s*[=+\-@]/.test(s)) s = `'${s}`;
+  if (/[",]/.test(s)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+function formatMalaysiaTime(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '--:--';
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date(ms));
+}
+
+export interface ExpenseExportOptions {
+  lang?: Language;
+  categories?: CategoryBudget[];
+  includeGroupColumn?: boolean;
+}
+
+function buildExpenseExportTable(expenses: Expense[], options: ExpenseExportOptions = {}) {
+  const lang = options.lang ?? 'en';
+  const isBm = lang === 'bm';
+  const categories = options.categories ?? [];
+
+  const sorted = [...expenses].sort((a, b) => {
+    const aKey = resolveExpenseDateKey(a);
+    const bKey = resolveExpenseDateKey(b);
+    if (aKey !== bKey) return bKey.localeCompare(aKey);
+    const aTs = resolveExpenseTimeMs(a, aKey);
+    const bTs = resolveExpenseTimeMs(b, bKey);
+    return bTs - aTs;
+  });
+
+  const hasAnyGroup =
+    options.includeGroupColumn ??
+    sorted.some((e) => typeof e.groupTag === 'string' && e.groupTag.trim().length > 0);
+
+  const headers = isBm
+    ? [
+        'Tarikh',
+        'Masa (MYT)',
+        'Penerangan',
+        'Kategori',
+        'Kaedah Bayaran',
+        'Jenis',
+        'Jumlah (RM)',
+        ...(hasAnyGroup ? ['Kumpulan'] : []),
+      ]
+    : [
+        'Date',
+        'Time (MYT)',
+        'Description',
+        'Category',
+        'Payment Method',
+        'Type',
+        'Amount (RM)',
+        ...(hasAnyGroup ? ['Group'] : []),
+      ];
+
+  let totalAmount = 0;
+  const rows: Array<Array<string | number>> = sorted.map((e) => {
+    const dateKey = resolveExpenseDateKey(e);
+    const timeStr = formatMalaysiaTime(resolveExpenseTimeMs(e, dateKey));
+    const normCat = normalizeCategoryName(e.category);
+    const matchedCat = categories.find((c) => c.name === normCat);
+    const categoryLabel = translateCategory(lang, normCat, matchedCat?.nameBm);
+    const paymentLabel = normalizePaymentMethod(e.paymentMethod);
+    const typeLabel = e.isOneOff
+      ? isBm
+        ? 'Sekali'
+        : 'One-Off'
+      : isBm
+        ? 'Biasa'
+        : 'Regular';
+    const amt = Number.isFinite(e.amount) && e.amount > 0 ? roundMoney(e.amount) : 0;
+    totalAmount = roundMoney(totalAmount + amt);
+
+    return [
+      dateKey,
+      timeStr,
+      e.description?.trim() || '-',
+      categoryLabel,
+      paymentLabel,
+      typeLabel,
+      amt,
+      ...(hasAnyGroup ? [e.groupTag?.trim() || ''] : []),
+    ];
+  });
+
+  const summaryLabel =
+    sorted.length > 0
+      ? isBm
+        ? `Jumlah (${sorted.length} rekod)`
+        : `Total (${sorted.length} ${sorted.length === 1 ? 'item' : 'items'})`
+      : '';
+
+  return {
+    lang,
+    isBm,
+    headers,
+    rows,
+    hasAnyGroup,
+    totalAmount,
+    summaryLabel,
+  };
+}
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', filename);
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1000);
+}
+
+export function buildExpensesCsv(
+  expenses: Expense[],
+  options: ExpenseExportOptions = {},
+): string {
+  const { headers, rows, hasAnyGroup, totalAmount, summaryLabel } = buildExpenseExportTable(
+    expenses,
+    options,
+  );
+
+  const csvRows: string[][] = rows.map((r) => [
+    String(r[0]),
+    String(r[1]),
+    String(r[2]),
+    String(r[3]),
+    String(r[4]),
+    String(r[5]),
+    typeof r[6] === 'number' ? r[6].toFixed(2) : String(r[6]),
+    ...(hasAnyGroup ? [String(r[7] ?? '')] : []),
+  ]);
+
+  if (rows.length > 0) {
+    // Keep Date column (index 0) purely dates; place Total label beside Amount (index 5).
+    csvRows.push([
+      '',
+      '',
+      '',
+      '',
+      '',
+      summaryLabel,
+      totalAmount.toFixed(2),
+      ...(hasAnyGroup ? [''] : []),
+    ]);
+  }
+
+  // Amount (RM) at column index 6 is numeric so Excel/Sheets =SUM() works directly.
+  const numericColumns = new Set([6]);
+  return (
+    [headers, ...csvRows]
+      .map((row) => row.map((cell, i) => escapeCsvCell(cell, !numericColumns.has(i))).join(','))
+      .join('\r\n') + '\r\n'
+  );
+}
+
+export function exportExpensesToCsv(
+  expenses: Expense[],
+  filename = 'siswabajet-expenses.csv',
+  options: ExpenseExportOptions = {},
+): void {
+  const csv = buildExpensesCsv(expenses, options);
+  // BOM so Excel opens UTF-8 (Bahasa Malaysia characters) correctly.
+  const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' });
+  triggerBlobDownload(blob, filename);
+}
+
+export function buildExpensesXlsxBytes(
+  expenses: Expense[],
+  options: ExpenseExportOptions = {},
+): Uint8Array {
+  const { isBm, headers, rows, hasAnyGroup, totalAmount, summaryLabel } = buildExpenseExportTable(
+    expenses,
+    options,
+  );
+  return buildXlsxBytesFromTable({
+    sheetName: isBm ? 'Perbelanjaan' : 'Expenses',
+    headers,
+    rows,
+    numericColumns: [6],
+    columnMinWidths: hasAnyGroup ? [14, 12, 26, 18, 16, 16, 15, 18] : [14, 12, 26, 18, 16, 16, 15],
+    summaryRow:
+      rows.length > 0
+        ? {
+            labelColumnIndex: 5,
+            label: summaryLabel,
+            sumColumnIndex: 6,
+            sumValue: totalAmount,
+          }
+        : undefined,
+  });
+}
+
+export function exportExpensesToXlsx(
+  expenses: Expense[],
+  filename = 'siswabajet-expenses.xlsx',
+  options: ExpenseExportOptions = {},
+): void {
+  const bytes = buildExpensesXlsxBytes(expenses, options);
+  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  const blob = new Blob([buffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  triggerBlobDownload(blob, filename);
+}
+
+// ---------------- Quick-Add Suggestions & History Category Matching ----------------
+
+export const FAVORITES_STORAGE_KEY = 'siswabajet_fav_expenses_v1';
+
+export interface QuickExpenseChip {
+  key: string;
+  description: string;
+  amount: number;
+  category: ExpenseCategory;
+  paymentMethod: PaymentMethod;
+  isOneOff: boolean;
+  count: number;
+  lastDateMs: number;
+  isPinned: boolean;
+  isFavorite: boolean;
+}
+
+export function getQuickExpenseChipKey(
+  description: string,
+  amount: number,
+  category: ExpenseCategory,
+): string {
+  return `${description.trim().toLowerCase()}::${amount.toFixed(2)}::${normalizeCategoryName(category)}`;
+}
+
+export function loadFavoriteExpenseKeys(): string[] {
+  try {
+    const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveFavoriteExpenseKeys(keys: string[]): void {
+  try {
+    localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(keys.slice(0, 30)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function computeQuickExpenseSuggestions(
+  expenses: Expense[],
+  pinnedKeys: string[] = [],
+  maxCount = 6,
+): QuickExpenseChip[] {
+  if (expenses.length === 0 || maxCount <= 0) return [];
+  const pinnedSet = new Set(pinnedKeys);
+  const grouped = new Map<string, QuickExpenseChip>();
+
+  for (const exp of expenses) {
+    const cleanDesc = exp.description?.trim();
+    if (!cleanDesc || !Number.isFinite(exp.amount) || exp.amount <= 0) continue;
+    const category = normalizeCategoryName(exp.category);
+    const key = getQuickExpenseChipKey(cleanDesc, exp.amount, category);
+    const ts = Math.max(exp.dateMs || 0, exp.createdAt || 0);
+    const existing = grouped.get(key);
+    if (existing) {
+      existing.count += 1;
+      if (ts >= existing.lastDateMs) {
+        existing.lastDateMs = ts;
+        existing.description = cleanDesc;
+        existing.paymentMethod = normalizePaymentMethod(exp.paymentMethod);
+        existing.isOneOff = Boolean(exp.isOneOff);
+      }
+      existing.isFavorite = existing.isPinned || existing.count >= 2;
+    } else {
+      const isPinned = pinnedSet.has(key);
+      grouped.set(key, {
+        key,
+        description: cleanDesc,
+        amount: Math.round(exp.amount * 100) / 100,
+        category,
+        paymentMethod: normalizePaymentMethod(exp.paymentMethod),
+        isOneOff: Boolean(exp.isOneOff),
+        count: 1,
+        lastDateMs: ts,
+        isPinned,
+        isFavorite: isPinned,
+      });
+    }
+  }
+
+  return Array.from(grouped.values())
+    .sort((a, b) => {
+      if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+      const aHabit = a.count >= 2 ? 1 : 0;
+      const bHabit = b.count >= 2 ? 1 : 0;
+      if (aHabit !== bHabit) return bHabit - aHabit;
+      if (aHabit === 1 && a.count !== b.count) return b.count - a.count;
+      return b.lastDateMs - a.lastDateMs;
+    })
+    .slice(0, maxCount);
+}
+
+export interface CategorySuggestion {
+  category: ExpenseCategory;
+  reason: 'exact' | 'prefix' | 'token';
+  matches: number;
+}
+
+const SUGGESTION_STOP_WORDS = new Set([
+  'di',
+  'ke',
+  'dan',
+  'yg',
+  'yang',
+  'to',
+  'at',
+  'in',
+  'on',
+  'for',
+  'the',
+  'and',
+  'of',
+  'rm',
+]);
+
+function tokenizeDescription(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((tok) => tok.length >= 2 && !SUGGESTION_STOP_WORDS.has(tok));
+}
+
+export function suggestCategoryFromHistory(
+  description: string,
+  expenses: Expense[],
+  validCategoryNames?: string[],
+): CategorySuggestion | null {
+  const query = description.trim().toLowerCase();
+  if (query.length < 2 || expenses.length === 0) return null;
+
+  const validSet = validCategoryNames
+    ? new Set(validCategoryNames.map(normalizeCategoryName))
+    : null;
+
+  const candidates = expenses
+    .map((e) => ({
+      desc: (e.description || '').trim().toLowerCase(),
+      category: normalizeCategoryName(e.category),
+      ts: Math.max(e.dateMs || 0, e.createdAt || 0),
+    }))
+    .filter((c) => c.desc.length > 0 && (!validSet || validSet.has(c.category)));
+
+  if (candidates.length === 0) return null;
+
+  const pickBest = (
+    tally: Map<string, { score: number; matches: number; latestTs: number }>,
+    reason: CategorySuggestion['reason'],
+  ): CategorySuggestion | null => {
+    if (tally.size === 0) return null;
+    let bestCat = '';
+    let best = { score: -1, matches: 0, latestTs: -1 };
+    for (const [cat, stats] of tally.entries()) {
+      if (
+        stats.score > best.score ||
+        (stats.score === best.score && stats.latestTs > best.latestTs)
+      ) {
+        bestCat = cat;
+        best = stats;
+      }
+    }
+    return bestCat ? { category: bestCat, reason, matches: best.matches } : null;
+  };
+
+  // Tier 1: Exact description match
+  const exactTally = new Map<string, { score: number; matches: number; latestTs: number }>();
+  for (const c of candidates) {
+    if (c.desc !== query) continue;
+    const prev = exactTally.get(c.category) ?? { score: 0, matches: 0, latestTs: 0 };
+    exactTally.set(c.category, {
+      score: prev.score + 1,
+      matches: prev.matches + 1,
+      latestTs: Math.max(prev.latestTs, c.ts),
+    });
+  }
+  const exactHit = pickBest(exactTally, 'exact');
+  if (exactHit) return exactHit;
+
+  // Tier 2: Prefix or substring match (requires >= 3 chars to stay accurate)
+  if (query.length >= 3) {
+    const prefixTally = new Map<string, { score: number; matches: number; latestTs: number }>();
+    for (const c of candidates) {
+      let weight = 0;
+      if (c.desc.startsWith(query)) weight = 3;
+      else if (c.desc.length >= 3 && (query.startsWith(c.desc) || c.desc.includes(query))) {
+        weight = 2;
+      }
+      if (weight === 0) continue;
+      const prev = prefixTally.get(c.category) ?? { score: 0, matches: 0, latestTs: 0 };
+      prefixTally.set(c.category, {
+        score: prev.score + weight,
+        matches: prev.matches + 1,
+        latestTs: Math.max(prev.latestTs, c.ts),
+      });
+    }
+    const prefixHit = pickBest(prefixTally, 'prefix');
+    if (prefixHit) return prefixHit;
+  }
+
+  // Tier 3: Token overlap match
+  const queryTokens = tokenizeDescription(query);
+  if (queryTokens.length === 0) return null;
+  const queryTokenSet = new Set(queryTokens);
+
+  const tokenTally = new Map<string, { score: number; matches: number; latestTs: number }>();
+  for (const c of candidates) {
+    const candTokens = tokenizeDescription(c.desc);
+    let shared = 0;
+    for (const tok of candTokens) {
+      if (queryTokenSet.has(tok)) shared += 1;
+    }
+    if (shared === 0) continue;
+    const prev = tokenTally.get(c.category) ?? { score: 0, matches: 0, latestTs: 0 };
+    tokenTally.set(c.category, {
+      score: prev.score + shared * 2,
+      matches: prev.matches + 1,
+      latestTs: Math.max(prev.latestTs, c.ts),
+    });
+  }
+  return pickBest(tokenTally, 'token');
+}
+
+// ---------------- Malaysian Phone (+60) & Safe Split-Bill Sharing Helpers ----------------
+
+export interface NormalizedMYPhone {
+  e164: string; // e.g. '+60123456789'
+  waDigits: string; // e.g. '60123456789'
+}
+
+/**
+ * Strips formatting characters and accepts ONLY Malaysian (+60 / 60 / 0) phone numbers.
+ * Returns null for invalid, too short/long, or non-Malaysian numbers.
+ */
+export function normalizeMalaysianPhone(rawPhone?: string | null): NormalizedMYPhone | null {
+  if (typeof rawPhone !== 'string') return null;
+  const trimmed = rawPhone.trim();
+  if (!trimmed) return null;
+
+  const compact = trimmed.replace(/[\s\-().]/g, '');
+  let digits = '';
+  if (compact.startsWith('+60')) {
+    digits = compact.slice(1);
+  } else if (compact.startsWith('60')) {
+    digits = compact;
+  } else if (compact.startsWith('0') && !compact.startsWith('00')) {
+    digits = `60${compact.slice(1)}`;
+  } else {
+    return null;
+  }
+
+  // Malaysian numbers after '60': mobile 1X (9-10 digits) or geographic 3..9 (8-9 digits)
+  if (!/^60(1\d{8,9}|[3-9]\d{7,8})$/.test(digits)) {
+    return null;
+  }
+  return {
+    e164: `+${digits}`,
+    waDigits: digits,
+  };
+}
+
+/**
+ * Strips ASCII control characters and Unicode directional overrides from user text
+ * before embedding into WhatsApp messages, URLs, or shared plain-text summaries.
+ */
+export function sanitizeShareText(raw?: string | null, maxLen = 120): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/[\u0000-\u001F\u007F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+export function buildWhatsAppReminderMessage(params: {
+  lang: Language;
+  groupName: string;
+  fromName: string;
+  toName: string;
+  description: string;
+  amount: number;
+  duitNowPhone?: string | null;
+}): string {
+  const group = sanitizeShareText(params.groupName, 80) || 'Group';
+  const debtor = sanitizeShareText(params.fromName, 60) || (params.lang === 'bm' ? 'Rakan' : 'Friend');
+  const payer = sanitizeShareText(params.toName, 60) || (params.lang === 'bm' ? 'Pembayar' : 'Payer');
+  const item = sanitizeShareText(params.description, 80);
+  const amountStr = formatRM(params.amount);
+  const normalizedPhone = normalizeMalaysianPhone(params.duitNowPhone);
+  const safePhone = normalizedPhone?.e164 ?? '';
+
+  if (params.lang === 'bm') {
+    const itemPart = item ? ` (${item})` : '';
+    const phonePart = safePhone ? ` melalui DuitNow ${safePhone}` : '';
+    return `Hai ${debtor}! Peringatan mesra untuk ${group}${itemPart}: ${amountStr} kepada ${payer}${phonePart}. Terima kasih!`;
+  }
+  const itemPart = item ? ` (${item})` : '';
+  const phonePart = safePhone ? ` via DuitNow ${safePhone}` : '';
+  return `Hi ${debtor}! Friendly reminder for ${group}${itemPart}: ${amountStr} to ${payer}${phonePart}. Thanks!`;
+}
+
+export function buildWhatsAppUrl(params: {
+  recipientPhone?: string | null;
+  message: string;
+}): string {
+  const normalized = normalizeMalaysianPhone(params.recipientPhone);
+  const safeMsg = encodeURIComponent(params.message);
+  if (normalized) {
+    return `https://wa.me/${normalized.waDigits}?text=${safeMsg}`;
+  }
+  return `https://wa.me/?text=${safeMsg}`;
+}
+
+export function buildPaymentDetailsText(params: {
+  lang: Language;
+  groupName: string;
+  fromName: string;
+  toName: string;
+  description: string;
+  amount: number;
+  duitNowPhone?: string | null;
+}): string {
+  const group = sanitizeShareText(params.groupName, 80) || 'Group';
+  const debtor = sanitizeShareText(params.fromName, 60) || '-';
+  const payer = sanitizeShareText(params.toName, 60) || '-';
+  const item = sanitizeShareText(params.description, 80) || '-';
+  const amountStr = formatRM(params.amount);
+  const normalizedPhone = normalizeMalaysianPhone(params.duitNowPhone);
+  const phoneLine = normalizedPhone?.e164;
+
+  if (params.lang === 'bm') {
+    const lines = [
+      'SiswaBajet · Butiran Bayaran',
+      `Kumpulan: ${group}`,
+      `Perkara: ${item}`,
+      `Bayar: ${debtor} -> ${payer}`,
+      `Jumlah: ${amountStr}`,
+    ];
+    if (phoneLine) lines.push(`DuitNow: ${phoneLine}`);
+    return lines.join('\n');
+  }
+  const lines = [
+    'SiswaBajet · Payment Details',
+    `Group: ${group}`,
+    `Item: ${item}`,
+    `Pay: ${debtor} -> ${payer}`,
+    `Amount: ${amountStr}`,
+  ];
+  if (phoneLine) lines.push(`DuitNow: ${phoneLine}`);
+  return lines.join('\n');
+}
+
+export function buildGroupBalancesSummaryText(params: {
+  lang: Language;
+  groupName: string;
+  totalOwed: number;
+  rows: Array<{
+    fromName: string;
+    toName: string;
+    amount: number;
+    duitNowPhone?: string | null;
+  }>;
+  periodLabel?: string;
+}): string {
+  const group = sanitizeShareText(params.groupName, 80) || 'Group';
+  const period = sanitizeShareText(params.periodLabel, 60);
+  const header = period
+    ? `SiswaBajet · ${group} (${period})`
+    : `SiswaBajet · ${group}`;
+
+  if (params.rows.length === 0) {
+    return params.lang === 'bm'
+      ? `${header}\nSemua bil kongsi telah selesai (RM 0.00)!`
+      : `${header}\nAll group bills are settled (RM 0.00)!`;
+  }
+
+  const lines = params.rows.map((r) => {
+    const from = sanitizeShareText(r.fromName, 60);
+    const to = sanitizeShareText(r.toName, 60);
+    const phone = normalizeMalaysianPhone(r.duitNowPhone)?.e164;
+    const phoneSuffix = phone ? ` (DuitNow: ${phone})` : '';
+    return `- ${from} -> ${to}: ${formatRM(r.amount)}${phoneSuffix}`;
+  });
+
+  if (params.lang === 'bm') {
+    return [
+      header,
+      'Ringkasan Baki Kumpulan:',
+      ...lines,
+      `Jumlah belum selesai: ${formatRM(params.totalOwed)}`,
+    ].join('\n');
+  }
+  return [
+    header,
+    'Group Balances Summary:',
+    ...lines,
+    `Total pending: ${formatRM(params.totalOwed)}`,
+  ].join('\n');
+}
+
+// ---------------- Support, First-Run Tour, Full JSON Export & Error Reporting ----------------
+
+export const SUPPORT_EMAIL = 'khairee0807@gmail.com';
+export const TOUR_STORAGE_KEY_PREFIX = 'siswabajet_tour_v1';
+
+function getTourStorageKey(uid?: string | null): string {
+  const cleanUid = (uid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+  return cleanUid ? `${TOUR_STORAGE_KEY_PREFIX}_${cleanUid}` : TOUR_STORAGE_KEY_PREFIX;
+}
+
+export function hasCompletedGuidedTour(uid?: string | null): boolean {
+  try {
+    return localStorage.getItem(getTourStorageKey(uid)) === 'done';
+  } catch {
+    return false;
+  }
+}
+
+export function markGuidedTourCompleted(uid?: string | null): void {
+  try {
+    localStorage.setItem(getTourStorageKey(uid), 'done');
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function buildFullUserDataExport(
+  state: AppState,
+  exportedAt: string = new Date().toISOString(),
+) {
+  return {
+    app: 'SiswaBajet',
+    exportVersion: 1,
+    exportedAt,
+    profile: {
+      name: state.user.name,
+      firstName: state.user.firstName,
+      email: state.user.email,
+      campus: state.user.campus,
+      paydayDay: state.user.paydayDay,
+      budgetCycleMode: state.user.budgetCycleMode,
+      monthlyAllowance: state.user.monthlyAllowance,
+      carryOverEnabled: state.user.carryOverEnabled,
+      budgetLimitsEnabled: state.user.budgetLimitsEnabled,
+      dailySafeToSpendEnabled: state.user.dailySafeToSpendEnabled,
+      onboardingCompleted: state.user.onboardingCompleted,
+      lang: state.lang,
+      theme: state.user.theme,
+      reminderPrefs: state.user.reminderPrefs,
+    },
+    budgetSummary: {
+      savingsGoal: state.savingsGoal,
+      savedThisMonth: state.savedThisMonth,
+      activeGroupId: state.activeGroupId,
+    },
+    categories: state.categories,
+    expenses: state.expenses,
+    incomeSources: state.incomeSources,
+    commitments: state.commitments,
+    recurringItems: state.recurringItems,
+    savingsGoals: state.savingsGoals,
+    groups: state.groups,
+    groupBills: state.groupBills,
+    settlements: state.settlements,
+    aiTips: state.aiTips,
+  };
+}
+
+export function downloadFullUserDataJson(state: AppState, filename?: string): void {
+  const today = getMalaysiaDateParts().dateKey;
+  const targetName = filename || `siswabajet-data-${today}.json`;
+  const payload = buildFullUserDataExport(state);
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    type: 'application/json;charset=utf-8;',
+  });
+  triggerBlobDownload(blob, targetName);
+}
+
+export function buildProblemReportMailto(params: {
+  errorMessage?: string;
+  lang: Language;
+  appOrigin?: string;
+  timestamp?: string;
+}): string {
+  const cleanError = sanitizeShareText(params.errorMessage, 240) || 'Unexpected error';
+  const cleanOrigin = sanitizeShareText(params.appOrigin, 120);
+  const cleanTime = sanitizeShareText(params.timestamp || new Date().toISOString(), 40);
+
+  const subject =
+    params.lang === 'bm'
+      ? 'Laporan Masalah SiswaBajet'
+      : 'SiswaBajet Problem Report';
+
+  const bodyLines =
+    params.lang === 'bm'
+      ? [
+          'Hai pasukan SiswaBajet,',
+          '',
+          'Saya menghadapi ralat semasa menggunakan aplikasi:',
+          `Butiran ralat: ${cleanError}`,
+          cleanOrigin ? `URL aplikasi: ${cleanOrigin}` : '',
+          `Masa: ${cleanTime}`,
+          '',
+          'Apa yang saya lakukan sebelum ralat berlaku:',
+          '(Sila terangkan langkah ringkas di sini)',
+        ]
+      : [
+          'Hi SiswaBajet team,',
+          '',
+          'I ran into an unexpected error while using the app:',
+          `Error summary: ${cleanError}`,
+          cleanOrigin ? `App URL: ${cleanOrigin}` : '',
+          `Time: ${cleanTime}`,
+          '',
+          'What I was doing before it happened:',
+          '(Please describe briefly here)',
+        ];
+
+  const body = bodyLines.filter((line, idx, arr) => line !== '' || arr[idx - 1] !== '').join('\n');
+  return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+// ---------------- Varied Everyday Money Tips ----------------
+
+export interface MoneyTip {
+  id: string;
+  topicEn: string;
+  topicBm: string;
+  textEn: string;
+  textBm: string;
+}
+
+export const MONEY_TIPS: MoneyTip[] = [
+  {
+    id: 'tip-groceries',
+    topicEn: 'Groceries',
+    topicBm: 'Belanja Dapur',
+    textEn:
+      'Compare unit prices per 100g or 1kg on staples like rice, oil, and detergent—store brands often save 20–30%.',
+    textBm:
+      'Bandingkan harga per 100g atau 1kg untuk beras, minyak, dan sabun—jenama pasar raya selalunya jimat 20–30%.',
+  },
+  {
+    id: 'tip-cooking',
+    topicEn: 'Food & Meals',
+    topicBm: 'Makanan',
+    textEn:
+      'Cooking dinner twice a week or packing lunch can save RM 45–RM 90 a month in food and delivery fees.',
+    textBm:
+      'Masak dua kali seminggu atau bawa bekal boleh jimat RM 45–RM 90 sebulan berbanding caj penghantaran.',
+  },
+  {
+    id: 'tip-24h',
+    topicEn: 'Shopping',
+    topicBm: 'Beli-Belah',
+    textEn:
+      'Wait 24 hours before checking out non-essential online cart items—most impulse wants fade by tomorrow.',
+    textBm:
+      'Tunggu 24 jam sebelum bayar barang bukan keperluan dalam troli online—keinginan spontan selalunya hilang esoknya.',
+  },
+  {
+    id: 'tip-subs',
+    topicEn: 'Subscriptions',
+    topicBm: 'Langganan',
+    textEn:
+      'Audit auto-renewing apps and streaming plans monthly; cancelling one unused RM 15 plan saves RM 180 a year.',
+    textBm:
+      'Semak langganan automatik setiap bulan; membatalkan satu pelan RM 15 yang jarang dipakai jimat RM 180 setahun.',
+  },
+  {
+    id: 'tip-save-first',
+    topicEn: 'Savings',
+    topicBm: 'Simpanan',
+    textEn:
+      'Move your savings amount into a separate tabung the day income arrives instead of waiting for leftovers.',
+    textBm:
+      'Asingkan jumlah simpanan ke tabung berasingan pada hari duit masuk, jangan tunggu baki hujung bulan.',
+  },
+  {
+    id: 'tip-drinks',
+    topicEn: 'Daily Habits',
+    topicBm: 'Tabiat Harian',
+    textEn:
+      'A daily RM 7 iced drink adds up to over RM 200 a month—making it a 2–3x weekly treat frees up real cash.',
+    textBm:
+      'Minuman RM 7 setiap hari mencecah RM 200+ sebulan—jadikan ia ganjaran 2–3 kali seminggu untuk jimat besar.',
+  },
+  {
+    id: 'tip-cashless',
+    topicEn: 'Cashflow',
+    topicBm: 'Aliran Tunai',
+    textEn:
+      'E-wallets and QR scans feel invisible. A quick 60-second look at your Expenses tab every night keeps small taps in check.',
+    textBm:
+      'Bayaran QR dan e-dompet terasa ringan. Luangkan 60 saat setiap malam semak tab Transaksi supaya belanja kecil terkawal.',
+  },
+  {
+    id: 'tip-transport',
+    topicEn: 'Transport',
+    topicBm: 'Pengangkutan',
+    textEn:
+      'Combine nearby errands into a single trip or use monthly transit passes to cut fuel, parking, and e-hailing costs.',
+    textBm:
+      'Gabungkan urusan berdekatan dalam satu perjalanan atau guna pas pengangkutan bulanan untuk kurangkan kos minyak dan parkir.',
+  },
+  {
+    id: 'tip-utilities',
+    topicEn: 'Utilities',
+    topicBm: 'Utiliti',
+    textEn:
+      'Set an AC sleep timer and switch off water heaters when not in use—small habits noticeably trim monthly TNB bills.',
+    textBm:
+      'Tetapkan pemasa penyaman udara dan tutup suis pemanas air bila tidak digunakan untuk rendahkan bil TNB bulanan.',
+  },
+  {
+    id: 'tip-emergency',
+    topicEn: 'Emergency Fund',
+    topicBm: 'Dana Kecemasan',
+    textEn:
+      'Build a starter RM 300–RM 500 emergency cushion first so sudden clinic visits or repairs never break your monthly budget.',
+    textBm:
+      'Kumpul dana kecemasan asas RM 300–RM 500 dahulu supaya bil klinik atau baiki kerosakan mengejut tidak ganggu bajet.',
+  },
+  {
+    id: 'tip-split',
+    topicEn: 'Shared Bills',
+    topicBm: 'Bil Kongsi',
+    textEn:
+      'Log shared groceries, utilities, or meals the same day and settle weekly via DuitNow so small debts stay light.',
+    textBm:
+      'Rekod barang dapur, bil, atau makan kongsi pada hari yang sama dan selesaikan setiap minggu supaya hutang tidak bertimbun.',
+  },
+  {
+    id: 'tip-nospend',
+    topicEn: 'Mindset',
+    topicBm: 'Disiplin',
+    textEn:
+      'Pick 1–2 planned no-spend days each week using food at home—each RM 0 day strengthens your remaining balance.',
+    textBm:
+      'Pilih 1–2 hari tanpa belanja setiap minggu dengan stok di rumah—setiap hari RM 0 mengukuhkan baki bulanan anda.',
+  },
+  {
+    id: 'tip-weekend',
+    topicEn: 'Weekend Plan',
+    topicBm: 'Hujung Minggu',
+    textEn:
+      'Weekends often take 40% of flexible spending. Set a simple weekend cap on Friday night before heading out.',
+    textBm:
+      'Hujung minggu kerap makan 40% belanja fleksibel. Tetapkan had ringkas pada malam Jumaat sebelum keluar.',
+  },
+  {
+    id: 'tip-health',
+    topicEn: 'Everyday Prep',
+    topicBm: 'Persediaan',
+    textEn:
+      'Carry a refillable bottle and keep basic snacks or essentials in your bag to avoid pricey convenience-store markups.',
+    textBm:
+      'Bawa botol air sendiri dan simpan snek atau keperluan asas dalam beg untuk elak harga mahal kedai serbaneka.',
+  },
+];
+
+export function getDailyMoneyTipIndex(now: Date = new Date()): number {
+  const { year, month, day } = getMalaysiaDateParts(now);
+  const seed = year * 372 + month * 31 + day;
+  return ((seed % MONEY_TIPS.length) + MONEY_TIPS.length) % MONEY_TIPS.length;
+}
+
+export interface SmartMoneyTipResult {
+  id?: string;
+  topicEn: string;
+  topicBm: string;
+  textEn: string;
+  textBm: string;
+  actionTab?: NavTab;
+  actionLabelEn?: string;
+  actionLabelBm?: string;
+}
+
+export function pickSmartMoneyTip(params: {
+  now?: Date;
+  activeTab?: NavTab;
+  topCategoryName?: string | null;
+  totalOwed?: number;
+  hasSavingsGoals?: boolean;
+  remaining?: number;
+  rotationStep?: number;
+}): SmartMoneyTipResult {
+  const now = params.now ?? new Date();
+  const { day, dayOfWeek, hour } = getMalaysiaDateParts(now);
+  const tipById = (id: string) => MONEY_TIPS.find((tip) => tip.id === id) ?? MONEY_TIPS[0];
+
+  const pool: SmartMoneyTipResult[] = [];
+  const seenIds = new Set<string>();
+  const addTip = (tip: SmartMoneyTipResult) => {
+    const key = tip.id || `${tip.topicEn}::${tip.textEn}`;
+    if (seenIds.has(key)) return;
+    seenIds.add(key);
+    pool.push(tip);
+  };
+
+  if ((params.totalOwed ?? 0) > 0) {
+    const amt = formatRM(params.totalOwed ?? 0);
+    addTip({
+      id: 'ctx-split-bills',
+      topicEn: 'Shared Bills',
+      topicBm: 'Bil Kongsi',
+      textEn: `You have ${amt} in unsettled group splits—settling weekly via DuitNow keeps shared balances clear.`,
+      textBm: `Masih ada ${amt} bil kongsi belum selesai—selesaikan mingguan melalui DuitNow supaya baki kumpulan teratur.`,
+      actionTab: 'groups',
+      actionLabelEn: 'View groups',
+      actionLabelBm: 'Lihat kumpulan',
+    });
+    seenIds.add('tip-split');
+  }
+
+  const isWeekendWindow = dayOfWeek === 0 || dayOfWeek === 6 || (dayOfWeek === 5 && hour >= 17);
+  if (isWeekendWindow) {
+    addTip(tipById('tip-weekend'));
+  }
+
+  const topCat = params.topCategoryName ? normalizeCategoryName(params.topCategoryName) : '';
+  if (topCat === 'Makan') {
+    addTip(tipById(day % 2 === 0 ? 'tip-cooking' : 'tip-drinks'));
+  } else if (topCat === 'Transport') {
+    addTip(tipById('tip-transport'));
+  } else if (topCat === 'Utiliti') {
+    addTip(tipById('tip-utilities'));
+  } else if (topCat === 'Hiburan') {
+    addTip(tipById('tip-24h'));
+  }
+
+  if (params.hasSavingsGoals === false && (params.remaining ?? 0) > 50) {
+    const savingsTip = tipById(day % 2 === 0 ? 'tip-save-first' : 'tip-emergency');
+    addTip({
+      ...savingsTip,
+      actionTab: 'profile',
+      actionLabelEn: 'Set a goal',
+      actionLabelBm: 'Cipta tabung',
+    });
+  }
+
+  if (params.activeTab === 'expenses') {
+    ['tip-cashless', 'tip-cooking', 'tip-drinks', 'tip-groceries', 'tip-24h', 'tip-nospend'].forEach(
+      (id) => addTip(tipById(id)),
+    );
+  } else if (params.activeTab === 'groups') {
+    addTip(tipById('tip-split'));
+  } else if (params.activeTab === 'profile') {
+    ['tip-save-first', 'tip-emergency', 'tip-subs', 'tip-utilities'].forEach((id) =>
+      addTip(tipById(id)),
+    );
+  }
+
+  const startIdx = getDailyMoneyTipIndex(now);
+  for (let offset = 0; offset < MONEY_TIPS.length; offset += 1) {
+    const candidate = MONEY_TIPS[(startIdx + offset) % MONEY_TIPS.length];
+    addTip(candidate);
+  }
+
+  const rawStep = Number.isFinite(params.rotationStep) ? Math.floor(params.rotationStep!) : 0;
+  const idx = ((rawStep % pool.length) + pool.length) % pool.length;
+  return pool[idx];
+}
+
+
+

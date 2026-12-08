@@ -1,6 +1,16 @@
 import React, { useState } from 'react';
+import { Loader2, ScanLine, Upload, X } from 'lucide-react';
+import { aiPost } from '../aiClient';
+import { fileToResizedDataUrl } from '../imageUtils';
 import { t, translateCategory } from '../i18n';
-import { formatRM } from '../store';
+import {
+  dateKeyToMs,
+  formatRM,
+  formatShortDate,
+  getMalaysiaDateParts,
+  normalizeCategoryName,
+  normalizePaymentMethod,
+} from '../store';
 import type { ExpenseCategory, Language, PaymentMethod } from '../types';
 import type { SplitBillDraft } from './SplitBillWizard';
 
@@ -25,6 +35,10 @@ interface ReceiptScannerModalProps {
     category: ExpenseCategory;
     paymentMethod: PaymentMethod;
     description: string;
+    dateKey: string;
+    dateMs: number;
+    monthKey: string;
+    dateLabel: string;
     isOneOff: boolean;
   }) => void;
   onSendToSplitWizard: (draft: SplitBillDraft) => void;
@@ -49,20 +63,15 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     setError(null);
     setScanned(null);
     try {
-      const res = await fetch('/api/ai/scan-receipt', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageBase64: dataUrl,
-          mimeType,
-          lang,
-        }),
+      const data = await aiPost<{ receipt?: ScannedReceipt }>('scan-receipt', {
+        imageBase64: dataUrl,
+        mimeType,
+        lang,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to scan receipt.');
+      if (!data.receipt) {
+        throw new Error('Failed to scan receipt.');
       }
-      setScanned(data.receipt as ScannedReceipt);
+      setScanned(data.receipt);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to scan receipt.');
     } finally {
@@ -70,56 +79,26 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     }
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      if (result) {
-        setPreviewUrl(result);
-        analyzeImageDataUrl(result, file.type || 'image/jpeg');
-      }
-    };
-    reader.readAsDataURL(file);
-  };
-
-  // Generates a crisp realistic Malaysian restaurant receipt image on an offscreen canvas so the user can test OCR with one click!
-  const handleTrySampleReceipt = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 480;
-    canvas.height = 560;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#111827';
-    ctx.font = 'bold 22px monospace';
-    ctx.fillText('RESTORAN TOMYAM SEKSYEN 7', 55, 60);
-    ctx.font = '15px monospace';
-    ctx.fillText('Shah Alam, Selangor', 150, 88);
-    ctx.fillText('----------------------------------------', 35, 118);
-    ctx.fillText('1x Tomyam Campur           RM 28.00', 45, 160);
-    ctx.fillText('1x Siakap Stim Limau       RM 36.00', 45, 195);
-    ctx.fillText('2x Telur Dadar             RM 10.00', 45, 230);
-    ctx.fillText('4x Teh O Ais               RM  8.00', 45, 265);
-    ctx.fillText('----------------------------------------', 35, 300);
-    ctx.fillText('Subtotal                   RM 82.00', 45, 338);
-    ctx.fillText('Service Charge (10%)       RM  8.20', 45, 372);
-    ctx.fillText('SST (6%)                   RM  5.41', 45, 406);
-    ctx.fillText('Rounding                   -RM 0.01', 45, 440);
-    ctx.font = 'bold 20px monospace';
-    ctx.fillText('TOTAL (DuitNow QR)         RM 95.60', 45, 488);
-
-    const dataUrl = canvas.toDataURL('image/png');
-    setPreviewUrl(dataUrl);
-    analyzeImageDataUrl(dataUrl, 'image/png');
+    if (!file.type.startsWith('image/')) {
+      setError(lang === 'bm' ? 'Sila pilih fail gambar.' : 'Please choose an image file.');
+      return;
+    }
+    try {
+      const { dataUrl, mimeType } = await fileToResizedDataUrl(file);
+      setPreviewUrl(dataUrl);
+      await analyzeImageDataUrl(dataUrl, mimeType);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not read this image.');
+    }
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-on-background/35 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-on-background/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -127,12 +106,12 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       <section
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-xl glass-card bg-surface-container-lowest/95 rounded-2xl shadow-2xl p-6 flex flex-col gap-4 my-auto"
+        className="w-full max-w-xl glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl shadow-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 max-h-[92dvh] overflow-y-auto"
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-xl bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center">
-              <span className="material-symbols-outlined">document_scanner</span>
+              <ScanLine size={20} aria-hidden="true" />
             </div>
             <div>
               <h2 className="text-lg font-bold text-on-surface">{t(lang, 'scan_receipt')}</h2>
@@ -145,28 +124,19 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
           </div>
           <button
             type="button"
+            aria-label={lang === 'en' ? 'Close' : 'Tutup'}
             onClick={onClose}
             className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:bg-surface-container"
           >
-            <span className="material-symbols-outlined">close</span>
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 
-        {/* Upload / Sample Controls */}
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="flex-1 min-w-[200px] min-h-[48px] px-4 rounded-xl border-2 border-dashed border-primary/40 bg-primary-fixed/15 hover:bg-primary-fixed/25 flex items-center justify-center gap-2 cursor-pointer text-sm font-semibold text-primary transition-colors">
-            <span className="material-symbols-outlined text-[20px]">upload_file</span>
-            <span>{lang === 'en' ? 'Upload Receipt Image' : 'Muat Naik Gambar Resit'}</span>
-            <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
-          </label>
-          <button
-            type="button"
-            onClick={handleTrySampleReceipt}
-            className="min-h-[48px] px-4 rounded-xl bg-surface-container-low hover:bg-surface-container text-xs font-semibold text-on-surface whitespace-nowrap"
-          >
-            {lang === 'en' ? 'Try Sample Mamak Receipt' : 'Cuba Contoh Resit Mamak'}
-          </button>
-        </div>
+        <label className="w-full min-h-[52px] px-4 rounded-xl border-2 border-dashed border-primary/40 bg-primary-fixed/15 hover:bg-primary-fixed/25 flex items-center justify-center gap-2 cursor-pointer text-sm font-semibold text-primary transition-colors">
+          <Upload size={18} aria-hidden="true" />
+          <span>{lang === 'en' ? 'Upload Receipt Image' : 'Muat Naik Gambar Resit'}</span>
+          <input type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
+        </label>
 
         {previewUrl && (
           <div className="max-h-44 overflow-hidden rounded-xl border border-outline-variant/40 bg-surface-container-low flex justify-center p-2">
@@ -180,9 +150,11 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
 
         {scanning && (
           <div className="py-6 flex items-center justify-center gap-2 text-sm font-semibold text-primary">
-            <span className="material-symbols-outlined animate-spin">progress_activity</span>
+            <Loader2 size={18} className="animate-spin" aria-hidden="true" />
             <span>
-              {lang === 'en' ? 'Reading receipt with Gemini AI...' : 'Membaca resit dengan Gemini AI...'}
+              {lang === 'en'
+                ? 'Reading receipt with Gemini AI...'
+                : 'Membaca resit dengan Gemini AI...'}
             </span>
           </div>
         )}
@@ -199,7 +171,8 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
               <div>
                 <h3 className="text-base font-bold text-on-surface">{scanned.merchant}</h3>
                 <p className="text-xs text-on-surface-variant">
-                  {translateCategory(lang, scanned.category)} · {scanned.paymentMethod}
+                  {translateCategory(lang, normalizeCategoryName(scanned.category))} ·{' '}
+                  {normalizePaymentMethod(scanned.paymentMethod)}
                 </p>
               </div>
               <span className="text-xl font-bold text-primary tabular-nums">
@@ -218,21 +191,20 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
               </div>
             )}
 
-            <div className="border-t border-outline-variant/30 pt-2 flex flex-wrap gap-4 text-xs text-on-surface-variant tabular-nums">
-              <span>Subtotal: {formatRM(scanned.subtotal)}</span>
-              <span>Service: {formatRM(scanned.serviceCharge)}</span>
-              <span>SST: {formatRM(scanned.sst)}</span>
-            </div>
-
             <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => {
+                  const today = getMalaysiaDateParts();
                   onSavePersonalExpense({
                     amount: scanned.total,
-                    category: scanned.category || 'Food & Drink',
-                    paymentMethod: scanned.paymentMethod || 'DuitNow QR',
+                    category: normalizeCategoryName(scanned.category || 'Makan'),
+                    paymentMethod: normalizePaymentMethod(scanned.paymentMethod || 'DuitNow'),
                     description: scanned.merchant,
+                    dateKey: today.dateKey,
+                    dateMs: dateKeyToMs(today.dateKey),
+                    monthKey: today.monthKey,
+                    dateLabel: formatShortDate(today.dateKey, lang),
                     isOneOff: false,
                   });
                   onClose();

@@ -1,7 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, SlidersHorizontal, Users } from 'lucide-react';
 import { t } from '../i18n';
-import { formatRM } from '../store';
-import type { GroupSettlement, Housemate, Language, SplitGroup } from '../types';
+import {
+  dateKeyToMs,
+  formatRM,
+  getMalaysiaDateParts,
+  sanitizeDecimalDraft,
+  validateAmountInput,
+} from '../store';
+import type { GroupBill, GroupSettlement, Housemate, Language, SplitGroup } from '../types';
 
 export interface SplitBillDraft {
   title?: string;
@@ -17,8 +24,7 @@ interface SplitBillWizardProps {
   initialDraft?: SplitBillDraft | null;
   onCancel: () => void;
   onSaveBill: (payload: {
-    title: string;
-    total: number;
+    bill: GroupBill;
     payer: Housemate;
     settlementsToCreate: Array<Omit<GroupSettlement, 'id'>>;
   }) => void;
@@ -33,11 +39,14 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
   onCancel,
   onSaveBill,
 }) => {
+  const todayKey = getMalaysiaDateParts().dateKey;
   const [step, setStep] = useState<1 | 2 | 3 | 4>(initialDraft ? 3 : 1);
   const [title, setTitle] = useState(initialDraft?.title || '');
   const [subtotalInput, setSubtotalInput] = useState(
     initialDraft?.subtotal ? initialDraft.subtotal.toFixed(2) : '',
   );
+  const [billDateKey, setBillDateKey] = useState(todayKey);
+  const [step1Error, setStep1Error] = useState<string | null>(null);
   const [payerId, setPayerId] = useState(group.members[0]?.id || '');
 
   const [useServiceCharge, setUseServiceCharge] = useState(initialDraft?.serviceCharge ?? false);
@@ -46,14 +55,8 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
 
   const [splitMethod, setSplitMethod] = useState<SplitMethod>('Equal');
 
-  // Per-member states for custom modes
-  const [exactAmounts, setExactAmounts] = useState<Record<string, string>>(() => {
-    const map: Record<string, string> = {};
-    group.members.forEach((m) => {
-      map[m.id] = '0.00';
-    });
-    return map;
-  });
+  // Empty start for exact amounts (never pre-filled with 0.00 or 12.50)
+  const [exactAmounts, setExactAmounts] = useState<Record<string, string>>({});
 
   const [percentages, setPercentages] = useState<Record<string, number>>(() => {
     const map: Record<string, number> = {};
@@ -78,6 +81,15 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
   >(initialDraft?.items && initialDraft.items.length > 0 ? initialDraft.items : []);
   const [newItemName, setNewItemName] = useState('');
   const [newItemAmount, setNewItemAmount] = useState('');
+  const [itemError, setItemError] = useState<string | null>(null);
+
+  const subtotalInputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (step === 1 && !initialDraft) {
+      const timer = window.setTimeout(() => subtotalInputRef.current?.focus(), 60);
+      return () => window.clearTimeout(timer);
+    }
+  }, [step, initialDraft]);
 
   const subtotal = Math.max(0, Number.parseFloat(subtotalInput) || 0);
   const serviceChargeAmt = useServiceCharge ? Math.round(subtotal * 0.1 * 100) / 100 : 0;
@@ -135,7 +147,6 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
         };
       });
     } else {
-      // By Item: distribute items then scale proportionally for service charge/SST/rounding
       const memberItemTotals: Record<string, number> = {};
       group.members.forEach((m) => (memberItemTotals[m.id] = 0));
       let itemsSum = 0;
@@ -171,30 +182,68 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
   );
 
   const isBalanced =
-    splitMethod === '%'
+    total > 0 &&
+    (splitMethod === '%'
       ? group.members.reduce((acc, m) => acc + (percentages[m.id] ?? 0), 0) === 100
-      : Math.abs(splitSum - total) <= 0.05;
+      : Math.abs(splitSum - total) <= 0.05);
+
+  const handleStep1Next = () => {
+    const check = validateAmountInput(subtotalInput, lang);
+    if (!check.valid) {
+      setStep1Error(check.error || null);
+      subtotalInputRef.current?.focus();
+      return;
+    }
+    setStep1Error(null);
+    setStep(2);
+  };
 
   const handleConfirmSave = () => {
+    if (!payer || total <= 0) return;
+    const cleanDateKey = /^\d{4}-\d{2}-\d{2}$/.test(billDateKey) ? billDateKey : todayKey;
+    const dateMs = dateKeyToMs(cleanDateKey);
+    const monthKey = cleanDateKey.slice(0, 7);
+    const billId = `bill-${Date.now()}`;
+    const cleanTitle = title.trim() || (lang === 'bm' ? 'Bil Kongsi' : 'Shared Bill');
+
+    const bill: GroupBill = {
+      id: billId,
+      groupId: group.id,
+      title: cleanTitle,
+      subtotal,
+      serviceCharge: serviceChargeAmt,
+      sst: sstAmt,
+      total,
+      payerMemberId: payer.id,
+      payerName: payer.name,
+      splitMethod,
+      dateMs,
+      dateKey: cleanDateKey,
+      monthKey,
+    };
+
     const newSettlements: Array<Omit<GroupSettlement, 'id'>> = group.members
       .filter((m) => m.id !== payer.id && (memberShares[m.id]?.amount ?? 0) > 0)
       .map((m) => ({
         groupId: group.id,
+        billId,
         fromMemberId: m.id,
         fromName: m.name,
         fromInitials: m.initials,
         toMemberId: payer.id,
         toName: payer.name,
         toInitials: payer.initials,
-        description: title.trim() || 'Shared Bill',
+        description: cleanTitle,
         amount: memberShares[m.id].amount,
-        duitNowPhone: payer.phone,
+        duitNowPhone: payer.phone || '',
         status: 'action_needed',
+        dateMs,
+        dateKey: cleanDateKey,
+        monthKey,
       }));
 
     onSaveBill({
-      title: title.trim() || 'Shared Bill',
-      total,
+      bill,
       payer,
       settlementsToCreate: newSettlements,
     });
@@ -209,31 +258,30 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
 
   return (
     <>
-      {/* Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={onCancel}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-container-lowest/70 border border-outline-variant/40 text-sm font-semibold text-on-surface hover:bg-surface-container/60 transition-all min-h-[42px]"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-container-lowest/80 border border-outline-variant/40 text-sm font-semibold text-on-surface hover:bg-surface-container/60 transition-all min-h-[42px]"
           >
-            <span className="material-symbols-outlined text-[18px] text-primary">arrow_back</span>
+            <ArrowLeft size={16} className="text-primary" />
             <span>
               {t(lang, 'back_to_group')} {group.name}
             </span>
           </button>
-          <h1 className="text-[28px] leading-9 font-bold text-on-surface tracking-[-0.015em]">
+          <h1 className="text-[24px] sm:text-[28px] leading-9 font-bold text-on-surface tracking-[-0.015em]">
             {group.name} · {t(lang, 'split_bill_title')}
           </h1>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-fixed px-3.5 py-1 text-xs font-semibold text-on-primary-fixed-variant">
-            <span className="material-symbols-outlined text-primary text-[16px]">group</span>
-            {group.members.length} {lang === 'en' ? 'Housemates' : 'Rakan Serumah'}
+            <Users size={15} className="text-primary" />
+            {group.members.length} {lang === 'en' ? 'Members' : 'Ahli'}
           </span>
         </div>
       </div>
 
-      {/* Horizontal 4-Step Progress Bar */}
-      <div className="rounded-xl bg-surface-container-lowest/75 backdrop-blur-md p-4 border border-surface-container-lowest/60 shadow-sm">
+      {/* 4-Step Progress Bar */}
+      <div className="rounded-xl bg-surface-container-lowest/80 backdrop-blur-md p-4 border border-outline-variant/30 shadow-sm">
         <div className="grid grid-cols-4 gap-2">
           {stepsMeta.map((item, idx) => {
             const isDone = step > item.num;
@@ -242,7 +290,13 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
               <button
                 key={item.num}
                 type="button"
-                onClick={() => setStep(item.num)}
+                onClick={() => {
+                  if (item.num > 1 && subtotal <= 0) {
+                    handleStep1Next();
+                    return;
+                  }
+                  setStep(item.num);
+                }}
                 className="flex items-center gap-2.5 text-left group"
               >
                 <div
@@ -254,11 +308,7 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                         : 'bg-surface-container text-on-surface-variant group-hover:bg-surface-container-high'
                   }`}
                 >
-                  {isDone ? (
-                    <span className="material-symbols-outlined text-[18px]">check</span>
-                  ) : (
-                    item.num
-                  )}
+                  {isDone ? <Check size={16} /> : item.num}
                 </div>
                 <div className="hidden sm:flex flex-col">
                   <span
@@ -303,33 +353,66 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
           <h2 className="text-[20px] font-semibold text-on-surface">
             {lang === 'en' ? '1. Bill Details' : '1. Butiran Bil'}
           </h2>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="bill-title">
-              {t(lang, 'description')}
-            </label>
-            <input
-              id="bill-title"
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Tomyam Dinner"
-              className="w-full min-h-[44px] px-4 rounded-xl bg-surface-container-lowest/85 border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
-            />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-on-surface-variant" htmlFor="bill-title">
+                {t(lang, 'description')}
+              </label>
+              <input
+                id="bill-title"
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder={lang === 'bm' ? 'cth. Makan Malam Tomyam' : 'e.g. Tomyam Dinner'}
+                className="w-full min-h-[44px] px-4 rounded-xl bg-surface-container-lowest border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-on-surface-variant" htmlFor="bill-date">
+                {t(lang, 'date')}
+              </label>
+              <input
+                id="bill-date"
+                type="date"
+                value={billDateKey}
+                onChange={(e) => setBillDateKey(e.target.value)}
+                className="w-full min-h-[44px] px-4 rounded-xl bg-surface-container-lowest border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
+              />
+            </div>
           </div>
+
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-semibold text-on-surface-variant" htmlFor="bill-subtotal">
               Subtotal (RM)
             </label>
-            <input
-              id="bill-subtotal"
-              type="number"
-              step="0.01"
-              min="0"
-              value={subtotalInput}
-              onChange={(e) => setSubtotalInput(e.target.value)}
-              className="w-full min-h-[44px] px-4 rounded-xl bg-surface-container-lowest/85 border border-outline-variant text-base font-semibold tabular-nums text-on-surface focus:outline-none focus:border-primary"
-            />
+            <div className="relative flex items-center">
+              <span className="absolute left-4 text-sm font-bold text-on-surface-variant select-none">
+                RM
+              </span>
+              <input
+                ref={subtotalInputRef}
+                id="bill-subtotal"
+                type="text"
+                inputMode="decimal"
+                autoFocus
+                value={subtotalInput}
+                onChange={(e) => {
+                  setStep1Error(null);
+                  setSubtotalInput(sanitizeDecimalDraft(e.target.value));
+                }}
+                placeholder="0.00"
+                className="w-full min-h-[46px] pl-12 pr-4 rounded-xl bg-surface-container-lowest border border-outline-variant text-lg font-bold tabular-nums text-on-surface placeholder:text-outline/50 focus:outline-none focus:border-primary"
+              />
+            </div>
+            {step1Error && (
+              <p role="alert" className="text-xs font-semibold text-danger mt-1">
+                {step1Error}
+              </p>
+            )}
           </div>
+
           <div className="flex justify-end gap-3 pt-2">
             <button
               type="button"
@@ -340,7 +423,7 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setStep(2)}
+              onClick={handleStep1Next}
               className="min-h-[44px] px-6 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
             >
               {lang === 'en' ? 'Next: Paid By' : 'Seterusnya: Dibayar Oleh'}
@@ -366,7 +449,7 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                   className={`p-4 rounded-xl border flex items-center gap-3 text-left transition-all ${
                     selected
                       ? 'bg-primary-fixed/40 border-primary shadow-sm'
-                      : 'bg-surface-container-lowest/75 border-outline-variant/40 hover:bg-surface-container-low'
+                      : 'bg-surface-container-lowest/80 border-outline-variant/40 hover:bg-surface-container-low'
                   }`}
                 >
                   <div
@@ -375,12 +458,12 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                     {m.initials}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-on-surface">{m.name}</p>
-                    <p className="text-xs text-on-surface-variant tabular-nums">{m.phone}</p>
+                    <p className="text-sm font-semibold text-on-surface truncate">{m.name}</p>
+                    <p className="text-xs text-on-surface-variant tabular-nums truncate">
+                      {m.phone || (lang === 'bm' ? 'Tiada no. telefon' : 'No phone added')}
+                    </p>
                   </div>
-                  {selected && (
-                    <span className="material-symbols-outlined text-primary">check_circle</span>
-                  )}
+                  {selected && <CheckCircle2 size={18} className="text-primary shrink-0" />}
                 </button>
               );
             })}
@@ -404,26 +487,19 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
         </section>
       )}
 
-      {/* Step 3: Split & Malaysian Charges Editor (Main faithful Screen 3 layout) */}
+      {/* Step 3: Split & Malaysian Charges Editor */}
       {step === 3 && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Column (5 cols) */}
           <div className="lg:col-span-5 flex flex-col gap-6">
-            {/* Bill Summary Card */}
-            <section className="rounded-xl bg-surface-container-lowest/75 backdrop-blur-md p-6 border border-surface-container-lowest/60 shadow-sm">
+            <section className="glass-card rounded-xl p-6">
               <div className="flex items-start justify-between gap-4 mb-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary-fixed text-on-primary-fixed-variant shrink-0">
-                    <span className="material-symbols-outlined">restaurant</span>
-                  </div>
-                  <div>
-                    <h2 className="text-[18px] leading-6 font-semibold text-on-surface">{title}</h2>
-                    <p className="text-xs text-on-surface-variant">
-                      {lang === 'en' ? 'Paid by' : 'Dibayar oleh'} {payer.name} ·{' '}
-                      {group.members.length}{' '}
-                      {lang === 'en' ? 'housemates' : 'rakan serumah'}
-                    </p>
-                  </div>
+                <div>
+                  <h2 className="text-[18px] leading-6 font-semibold text-on-surface">
+                    {title || (lang === 'bm' ? 'Bil Kongsi' : 'Shared Bill')}
+                  </h2>
+                  <p className="text-xs text-on-surface-variant mt-0.5">
+                    {lang === 'en' ? 'Paid by' : 'Dibayar oleh'} {payer?.name} · {billDateKey}
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -441,23 +517,22 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
               </div>
             </section>
 
-            {/* Malaysian Charges Editor Card */}
-            <section className="rounded-xl bg-surface-container-lowest/75 backdrop-blur-md p-6 border border-surface-container-lowest/60 shadow-sm">
+            <section className="glass-card rounded-xl p-6">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-[18px] leading-6 font-semibold text-on-surface">
                   {t(lang, 'malaysian_charges')}
                 </h2>
-                <span className="material-symbols-outlined text-primary">tune</span>
+                <SlidersHorizontal size={18} className="text-primary" />
               </div>
 
               <div className="flex flex-col gap-3">
-                <label className="flex items-center justify-between min-h-[44px] cursor-pointer">
+                <label className="flex items-center justify-between min-h-[40px] cursor-pointer">
                   <div className="flex items-center gap-2.5">
                     <input
                       type="checkbox"
                       checked={useServiceCharge}
                       onChange={(e) => setUseServiceCharge(e.target.checked)}
-                      className="h-5 w-5 rounded border-outline text-primary focus:ring-primary cursor-pointer"
+                      className="h-5 w-5 rounded border-outline text-primary cursor-pointer"
                     />
                     <span className="text-sm text-on-surface">{t(lang, 'service_charge')}</span>
                   </div>
@@ -466,13 +541,13 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                   </span>
                 </label>
 
-                <label className="flex items-center justify-between min-h-[44px] cursor-pointer">
+                <label className="flex items-center justify-between min-h-[40px] cursor-pointer">
                   <div className="flex items-center gap-2.5">
                     <input
                       type="checkbox"
                       checked={useSst}
                       onChange={(e) => setUseSst(e.target.checked)}
-                      className="h-5 w-5 rounded border-outline text-primary focus:ring-primary cursor-pointer"
+                      className="h-5 w-5 rounded border-outline text-primary cursor-pointer"
                     />
                     <span className="text-sm text-on-surface">{t(lang, 'sst_charge')}</span>
                   </div>
@@ -481,13 +556,13 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                   </span>
                 </label>
 
-                <label className="flex items-center justify-between min-h-[44px] cursor-pointer">
+                <label className="flex items-center justify-between min-h-[40px] cursor-pointer">
                   <div className="flex items-center gap-2.5">
                     <input
                       type="checkbox"
                       checked={useRounding}
                       onChange={(e) => setUseRounding(e.target.checked)}
-                      className="h-5 w-5 rounded border-outline text-primary focus:ring-primary cursor-pointer"
+                      className="h-5 w-5 rounded border-outline text-primary cursor-pointer"
                     />
                     <span className="text-sm text-on-surface">{t(lang, 'cash_rounding')}</span>
                   </div>
@@ -508,9 +583,8 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
             </section>
           </div>
 
-          {/* Right Column (7 cols) */}
           <div className="lg:col-span-7">
-            <section className="rounded-xl bg-surface-container-lowest/75 backdrop-blur-md p-6 border border-surface-container-lowest/60 shadow-sm flex flex-col gap-6">
+            <section className="glass-card rounded-xl p-6 flex flex-col gap-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-[18px] leading-6 font-semibold text-on-surface">
                   {t(lang, 'split_method')}
@@ -522,14 +596,10 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                       : 'bg-error-container text-danger'
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[16px]">
-                    {isBalanced ? 'check_circle' : 'error'}
-                  </span>
                   {isBalanced ? t(lang, 'balanced') : t(lang, 'unbalanced')}
                 </span>
               </div>
 
-              {/* Split Method Tabs */}
               <div role="tablist" aria-label="Split Method" className="flex flex-wrap gap-2">
                 {(['Equal', 'Exact', '%', 'Shares', 'By Item'] as SplitMethod[]).map((method) => {
                   const active = splitMethod === method;
@@ -540,7 +610,7 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                       role="tab"
                       aria-selected={active}
                       onClick={() => setSplitMethod(method)}
-                      className={`rounded-full px-4 py-1.5 text-xs font-semibold min-h-[42px] transition-all duration-150 whitespace-nowrap ${
+                      className={`rounded-full px-4 py-1.5 text-xs font-semibold min-h-[40px] transition-all whitespace-nowrap ${
                         active
                           ? 'bg-primary text-on-primary shadow-sm'
                           : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
@@ -552,36 +622,49 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                 })}
               </div>
 
-              {/* Itemized Bill Editor when 'By Item' is selected */}
               {splitMethod === 'By Item' && (
                 <div className="rounded-xl bg-surface-container-low/60 p-4 border border-outline-variant/40 flex flex-col gap-3">
                   <div className="flex flex-wrap gap-2">
                     <input
                       type="text"
                       value={newItemName}
-                      onChange={(e) => setNewItemName(e.target.value)}
+                      onChange={(e) => {
+                        setItemError(null);
+                        setNewItemName(e.target.value);
+                      }}
                       placeholder={lang === 'en' ? 'Item name (e.g. Teh Tarik)' : 'Nama item'}
                       className="flex-1 min-w-[140px] min-h-[38px] px-3 rounded-lg bg-surface-container-lowest border border-outline-variant text-xs"
                     />
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={newItemAmount}
-                      onChange={(e) => setNewItemAmount(e.target.value)}
-                      placeholder="RM"
-                      className="w-24 min-h-[38px] px-3 rounded-lg bg-surface-container-lowest border border-outline-variant text-xs tabular-nums"
-                    />
+                    <div className="relative flex items-center">
+                      <span className="absolute left-2.5 text-[11px] font-bold text-on-surface-variant">
+                        RM
+                      </span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        value={newItemAmount}
+                        onChange={(e) => {
+                          setItemError(null);
+                          setNewItemAmount(sanitizeDecimalDraft(e.target.value));
+                        }}
+                        placeholder="0.00"
+                        className="w-28 min-h-[38px] pl-9 pr-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-xs tabular-nums"
+                      />
+                    </div>
                     <button
                       type="button"
                       onClick={() => {
-                        const amt = Number.parseFloat(newItemAmount);
-                        if (!newItemName.trim() || !Number.isFinite(amt) || amt <= 0) return;
+                        const check = validateAmountInput(newItemAmount, lang);
+                        if (!newItemName.trim() || !check.valid) {
+                          setItemError(check.error || (lang === 'bm' ? 'Masukkan nama & jumlah.' : 'Enter item name and amount.'));
+                          return;
+                        }
                         setBillItems((prev) => [
                           ...prev,
                           {
                             id: `item-${Date.now()}`,
                             name: newItemName.trim(),
-                            amount: amt,
+                            amount: check.value,
                             assignedTo: group.members.map((m) => m.id),
                           },
                         ]);
@@ -593,6 +676,7 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                       + {t(lang, 'add')}
                     </button>
                   </div>
+                  {itemError && <p className="text-xs text-danger font-semibold">{itemError}</p>}
                   <div className="space-y-2">
                     {billItems.map((item) => (
                       <div
@@ -638,11 +722,10 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                 </div>
               )}
 
-              {/* Housemates List */}
               <div className="flex flex-col gap-2.5">
                 {group.members.map((m) => {
                   const share = memberShares[m.id] ?? { amount: 0, subtitle: '' };
-                  const isPayer = m.id === payer.id;
+                  const isPayer = m.id === payer?.id;
                   return (
                     <div
                       key={m.id}
@@ -671,16 +754,24 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
 
                       <div className="flex items-center gap-2 shrink-0">
                         {splitMethod === 'Exact' && (
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={exactAmounts[m.id] ?? '0'}
-                            onChange={(e) =>
-                              setExactAmounts((prev) => ({ ...prev, [m.id]: e.target.value }))
-                            }
-                            className="w-24 min-h-[38px] px-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-right text-sm font-semibold tabular-nums"
-                          />
+                          <div className="relative flex items-center">
+                            <span className="absolute left-2 text-[11px] font-bold text-on-surface-variant">
+                              RM
+                            </span>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="0.00"
+                              value={exactAmounts[m.id] ?? ''}
+                              onChange={(e) =>
+                                setExactAmounts((prev) => ({
+                                  ...prev,
+                                  [m.id]: sanitizeDecimalDraft(e.target.value),
+                                }))
+                              }
+                              className="w-28 min-h-[38px] pl-8 pr-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-right text-sm font-semibold tabular-nums"
+                            />
+                          </div>
                         )}
                         {splitMethod === '%' && (
                           <input
@@ -737,12 +828,11 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                 })}
               </div>
 
-              {/* Action Buttons */}
               <div className="flex items-center justify-between gap-4 pt-2">
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-surface-container-lowest/80 border border-primary text-primary px-6 py-2 text-sm font-semibold min-h-[44px] hover:bg-surface-container/60 active:scale-95 transition-all duration-200"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-surface-container-lowest border border-primary text-primary px-6 py-2 text-sm font-semibold min-h-[44px] hover:bg-surface-container/60"
                 >
                   {t(lang, 'back')}
                 </button>
@@ -750,10 +840,10 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                   type="button"
                   disabled={!isBalanced}
                   onClick={() => setStep(4)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary text-on-primary px-8 py-2 text-sm font-semibold min-h-[44px] shadow-sm hover:bg-primary-container disabled:opacity-50 active:scale-95 transition-all duration-200 whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary text-on-primary px-8 py-2 text-sm font-semibold min-h-[44px] shadow-sm hover:bg-primary-container disabled:opacity-50"
                 >
                   <span>{t(lang, 'review_and_save')}</span>
-                  <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+                  <ArrowRight size={16} />
                 </button>
               </div>
             </section>
@@ -762,19 +852,21 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
       )}
 
       {/* Step 4: Review & Confirm */}
-      {step === 4 && (
+      {step === 4 && payer && (
         <section className="glass-card rounded-2xl p-6 max-w-2xl w-full mx-auto flex flex-col gap-5">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-[22px] font-bold text-on-surface">{title}</h2>
+              <h2 className="text-[22px] font-bold text-on-surface">
+                {title || (lang === 'bm' ? 'Bil Kongsi' : 'Shared Bill')}
+              </h2>
               <p className="text-sm text-on-surface-variant">
-                {lang === 'en' ? 'Paid by' : 'Dibayar oleh'} {payer.name} ·{' '}
-                {lang === 'en' ? 'Grand Total' : 'Jumlah Besar'}:{' '}
+                {lang === 'en' ? 'Paid by' : 'Dibayar oleh'} {payer.name} · {billDateKey} ·{' '}
+                {lang === 'en' ? 'Total' : 'Jumlah'}:{' '}
                 <strong className="text-primary tabular-nums">{formatRM(total)}</strong>
               </p>
             </div>
             <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-3 py-1 text-xs font-semibold text-success">
-              <span className="material-symbols-outlined text-[16px]">check_circle</span>
+              <CheckCircle2 size={14} />
               {t(lang, 'balanced')}
             </span>
           </div>
@@ -810,7 +902,7 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
               onClick={handleConfirmSave}
               className="min-h-[44px] px-6 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container shadow-sm flex items-center gap-2"
             >
-              <span className="material-symbols-outlined text-[18px]">check_circle</span>
+              <CheckCircle2 size={16} />
               <span>{lang === 'en' ? 'Save Split Bill' : 'Simpan Bil Kongsi'}</span>
             </button>
           </div>

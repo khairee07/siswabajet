@@ -2,7 +2,7 @@
   "entities": {
     "UserBudgetProfile": {
       "title": "UserBudgetProfile",
-      "description": "Student user's budget configuration and display profile (non-PII).",
+      "description": "Student user's budget configuration, theme, onboarding, and reminder preferences (non-PII).",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -30,8 +30,34 @@
           "type": "string",
           "enum": ["en", "bm"]
         },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"]
+        },
         "paydayDay": {
           "type": "integer"
+        },
+        "budgetCycleMode": {
+          "type": "string",
+          "enum": ["calendar", "payday"]
+        },
+        "monthlyAllowance": {
+          "type": "number"
+        },
+        "carryOverEnabled": {
+          "type": "boolean"
+        },
+        "budgetLimitsEnabled": {
+          "type": "boolean"
+        },
+        "dailySafeToSpendEnabled": {
+          "type": "boolean"
+        },
+        "onboardingCompleted": {
+          "type": "boolean"
+        },
+        "reminderPrefs": {
+          "type": "object"
         },
         "savingsGoal": {
           "type": "number"
@@ -92,6 +118,66 @@
       },
       "required": ["ownerId", "email", "createdAt", "updatedAt"]
     },
+    "CategoryBudget": {
+      "title": "CategoryBudget",
+      "description": "Expense category with icon, color, and optional monthly budget limit.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "nameBm": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "icon": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "color": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "monthlyBudget": {
+          "type": "number"
+        },
+        "isDefault": {
+          "type": "boolean"
+        },
+        "order": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "icon",
+        "color",
+        "monthlyBudget",
+        "isDefault",
+        "order",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "Expense": {
       "title": "Expense",
       "description": "A personal campus expense logged by the student.",
@@ -105,7 +191,7 @@
         },
         "description": {
           "type": "string",
-          "minLength": 1,
+          "minLength": 0,
           "maxLength": 120
         },
         "amount": {
@@ -113,16 +199,30 @@
         },
         "category": {
           "type": "string",
-          "enum": ["Food & Drink", "Groceries", "Transport", "Utilities"]
+          "minLength": 1,
+          "maxLength": 50
         },
         "paymentMethod": {
           "type": "string",
-          "enum": ["DuitNow QR", "TNG eWallet", "Cash", "Debit Card"]
+          "enum": ["Cash", "DuitNow", "TNG eWallet", "Card", "Bank", "DuitNow QR", "Debit Card"]
         },
         "dateLabel": {
           "type": "string",
           "minLength": 1,
           "maxLength": 60
+        },
+        "dateMs": {
+          "type": "number"
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7
         },
         "isToday": {
           "type": "boolean"
@@ -133,6 +233,10 @@
         "groupTag": {
           "type": "string",
           "maxLength": 60
+        },
+        "recurringId": {
+          "type": "string",
+          "maxLength": 128
         },
         "createdAtMs": {
           "type": "number"
@@ -163,7 +267,7 @@
     },
     "IncomeSource": {
       "title": "IncomeSource",
-      "description": "Monthly or semester-smoothed income source (e.g., PTPTN, family allowance).",
+      "description": "Monthly recurring or one-off income source (PTPTN, JPA, MARA, family allowance, part-time).",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -180,10 +284,17 @@
         "monthlyAmount": {
           "type": "number"
         },
+        "sourceType": {
+          "type": "string",
+          "enum": ["allowance", "ptptn", "jpa", "mara", "part_time", "other"]
+        },
         "icon": {
           "type": "string",
           "minLength": 1,
           "maxLength": 40
+        },
+        "isRecurring": {
+          "type": "boolean"
         },
         "isSemesterSmoothed": {
           "type": "boolean"
@@ -193,6 +304,17 @@
         },
         "semesterMonths": {
           "type": "integer"
+        },
+        "dateMs": {
+          "type": "number"
+        },
+        "dateKey": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "monthKey": {
+          "type": "string",
+          "maxLength": 16
         },
         "createdAt": {
           "type": "string",
@@ -263,6 +385,137 @@
         "updatedAt"
       ]
     },
+    "RecurringTransaction": {
+      "title": "RecurringTransaction",
+      "description": "Scheduled recurring expense or income rule that auto-creates entries.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["expense", "income"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "amount": {
+          "type": "number"
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Cash", "DuitNow", "TNG eWallet", "Card", "Bank", "DuitNow QR", "Debit Card"]
+        },
+        "frequency": {
+          "type": "string",
+          "enum": ["weekly", "monthly"]
+        },
+        "dayOfMonth": {
+          "type": "integer"
+        },
+        "dayOfWeek": {
+          "type": "integer"
+        },
+        "nextDueDateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "lastGeneratedDateKey": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "kind",
+        "title",
+        "amount",
+        "category",
+        "paymentMethod",
+        "frequency",
+        "dayOfMonth",
+        "dayOfWeek",
+        "nextDueDateKey",
+        "lastGeneratedDateKey",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavingsGoal": {
+      "title": "SavingsGoal",
+      "description": "Student savings target with current saved progress and target date.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "targetAmount": {
+          "type": "number"
+        },
+        "currentAmount": {
+          "type": "number"
+        },
+        "targetDateKey": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "icon": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "targetAmount",
+        "currentAmount",
+        "targetDateKey",
+        "icon",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "SplitGroup": {
       "title": "SplitGroup",
       "description": "A housemate or study split-bill group.",
@@ -300,7 +553,7 @@
     },
     "GroupMember": {
       "title": "GroupMember",
-      "description": "Housemate member inside a split-bill group.",
+      "description": "Member inside a split-bill group (name only, optional phone).",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -327,7 +580,7 @@
         },
         "phone": {
           "type": "string",
-          "minLength": 1,
+          "minLength": 0,
           "maxLength": 30
         },
         "avatarClass": {
@@ -355,6 +608,95 @@
         "updatedAt"
       ]
     },
+    "GroupBill": {
+      "title": "GroupBill",
+      "description": "Dated bill inside a split-bill group.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "serviceCharge": {
+          "type": "number"
+        },
+        "sst": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "payerMemberId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "payerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "splitMethod": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "dateMs": {
+          "type": "number"
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "groupId",
+        "title",
+        "subtotal",
+        "serviceCharge",
+        "sst",
+        "total",
+        "payerMemberId",
+        "payerName",
+        "splitMethod",
+        "dateMs",
+        "dateKey",
+        "monthKey",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "GroupSettlement": {
       "title": "GroupSettlement",
       "description": "A split-bill settlement ledger entry linked to a group.",
@@ -371,6 +713,10 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "billId": {
+          "type": "string",
+          "maxLength": 128
         },
         "fromMemberId": {
           "type": "string",
@@ -412,7 +758,7 @@
         },
         "duitNowPhone": {
           "type": "string",
-          "minLength": 1,
+          "minLength": 0,
           "maxLength": 30
         },
         "status": {
@@ -426,6 +772,17 @@
         "updatedLabel": {
           "type": "string",
           "maxLength": 60
+        },
+        "dateMs": {
+          "type": "number"
+        },
+        "dateKey": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "monthKey": {
+          "type": "string",
+          "maxLength": 7
         },
         "createdAt": {
           "type": "string",
@@ -522,7 +879,11 @@
     },
     "/users/{userId}/private/{docId}": {
       "schema": { "$ref": "#/entities/UserPrivateInfo" },
-      "description": "Isolated PII document storing the student's verified email."
+      "description": "Isolated PII document storing the student's email."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/CategoryBudget" },
+      "description": "Default and custom expense categories with monthly budget limits."
     },
     "/users/{userId}/expenses/{expenseId}": {
       "schema": { "$ref": "#/entities/Expense" },
@@ -530,11 +891,19 @@
     },
     "/users/{userId}/incomeSources/{incomeId}": {
       "schema": { "$ref": "#/entities/IncomeSource" },
-      "description": "Student's income sources including semester-smoothed allowances."
+      "description": "Student's income sources including recurring and one-off entries."
     },
     "/users/{userId}/commitments/{commitmentId}": {
       "schema": { "$ref": "#/entities/FixedCommitment" },
       "description": "Student's monthly fixed commitments."
+    },
+    "/users/{userId}/recurring/{recurringId}": {
+      "schema": { "$ref": "#/entities/RecurringTransaction" },
+      "description": "Scheduled recurring transactions."
+    },
+    "/users/{userId}/savingsGoals/{goalId}": {
+      "schema": { "$ref": "#/entities/SavingsGoal" },
+      "description": "Student savings goals with progress and target date."
     },
     "/users/{userId}/groups/{groupId}": {
       "schema": { "$ref": "#/entities/SplitGroup" },
@@ -542,7 +911,11 @@
     },
     "/users/{userId}/groups/{groupId}/members/{memberId}": {
       "schema": { "$ref": "#/entities/GroupMember" },
-      "description": "Housemate members belonging to a split-bill group."
+      "description": "Members belonging to a split-bill group."
+    },
+    "/users/{userId}/groups/{groupId}/bills/{billId}": {
+      "schema": { "$ref": "#/entities/GroupBill" },
+      "description": "Dated split bills belonging to a split-bill group."
     },
     "/users/{userId}/settlements/{settlementId}": {
       "schema": { "$ref": "#/entities/GroupSettlement" },
