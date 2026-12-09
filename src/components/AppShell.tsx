@@ -1,21 +1,19 @@
 import React, { useState } from 'react';
 import {
   Bell,
-  ChevronLeft,
   ChevronRight,
   Home,
   Lightbulb,
   PieChart,
   Plus,
   Receipt,
-  RotateCcw,
   Settings,
   Users,
   Wallet,
 } from 'lucide-react';
 import { t } from '../i18n';
 import {
-  formatCycleLabel,
+  formatCampusName,
   formatMalaysiaHeaderDate,
   formatRM,
   getShortMonthFromKey,
@@ -35,12 +33,8 @@ import { OfflineIndicator } from './PwaHelpers';
 interface AppShellProps {
   lang: Language;
   now: Date;
-  todayMonthKey: string;
   selectedMonthKey: string;
   cycleMode: BudgetCycleMode;
-  paydayDay: number;
-  onShiftMonth: (delta: number) => void;
-  onBackToCurrentMonth: () => void;
   activeTab: NavTab;
   breadcrumbCurrent: string;
   breadcrumbParent?: string;
@@ -73,12 +67,8 @@ const NAV_ITEMS: Array<{
 export const AppShell: React.FC<AppShellProps> = ({
   lang,
   now,
-  todayMonthKey,
   selectedMonthKey,
   cycleMode,
-  paydayDay,
-  onShiftMonth,
-  onBackToCurrentMonth,
   activeTab,
   breadcrumbCurrent,
   breadcrumbParent,
@@ -107,25 +97,21 @@ export const AppShell: React.FC<AppShellProps> = ({
     .join('');
 
   const liveDateLabel = formatMalaysiaHeaderDate(lang, now);
-  const selectedMonthLabel = formatCycleLabel(selectedMonthKey, cycleMode, paydayDay, lang);
-  const isNotCurrentMonth = selectedMonthKey !== todayMonthKey;
-  const backToCurrentLabel =
-    cycleMode === 'payday'
-      ? lang === 'bm'
-        ? 'Kembali ke kitaran ini'
-        : 'Back to this cycle'
-      : t(lang, 'back_to_this_month');
-  const backToCurrentShortLabel =
-    cycleMode === 'payday'
-      ? lang === 'bm'
-        ? 'Kitaran ini'
-        : 'This cycle'
-      : lang === 'bm'
-        ? 'Bulan ini'
-        : 'This month';
+  const displayCampus = formatCampusName(user.campus) || user.campus;
+
+  const mobilePageTitle =
+    activeTab === 'dashboard'
+      ? t(lang, 'nav_dashboard')
+      : activeTab === 'expenses'
+        ? t(lang, 'nav_expenses')
+        : activeTab === 'groups'
+          ? t(lang, 'nav_groups')
+          : activeTab === 'insights'
+            ? t(lang, 'nav_insights')
+            : t(lang, 'nav_profile');
 
   return (
-    <div className="min-h-screen ambient-canvas text-on-surface selection:bg-primary-fixed selection:text-on-primary-fixed flex">
+    <div className="min-h-dvh w-full overflow-x-hidden ambient-canvas text-on-surface selection:bg-primary-fixed selection:text-on-primary-fixed flex">
       {/* Persistent Desktop Left Sidebar (240px) */}
       <aside className="hidden md:flex fixed top-0 left-0 bottom-0 w-[240px] z-40 glass-sidebar flex-col justify-between p-4">
         <div>
@@ -175,7 +161,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               </span>
               <Users size={16} className="text-on-surface-variant" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="text-sm font-semibold text-on-surface truncate">{activeGroup.name}</h3>
               <p className="text-xs text-on-surface-variant mt-0.5 truncate">{activeGroup.location}</p>
             </div>
@@ -205,17 +191,25 @@ export const AppShell: React.FC<AppShellProps> = ({
             </p>
           </div>
         ) : activeTab === 'profile' ? (
-          <div className="glass-card rounded-2xl p-2.5 flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center text-sm font-semibold shrink-0">
-              {userInitials || 'SB'}
-            </div>
+          <div className="glass-card rounded-2xl p-3 flex items-center gap-2.5">
+            {user.avatarUrl ? (
+              <img
+                src={user.avatarUrl}
+                alt={user.name}
+                className="w-10 h-10 rounded-full object-cover border border-outline-variant/40 shrink-0"
+              />
+            ) : (
+              <div className="w-10 h-10 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center text-sm font-semibold shrink-0">
+                {userInitials || 'SB'}
+              </div>
+            )}
             <div className="min-w-0">
               <p className="text-sm font-semibold text-on-surface truncate">{user.name}</p>
-              <p className="text-xs text-on-surface-variant truncate">{user.campus}</p>
+              <p className="text-xs text-on-surface-variant truncate">{displayCampus}</p>
             </div>
           </div>
         ) : (
-          <div className="glass-card rounded-xl p-4 bg-primary-fixed/25 transition-colors flex flex-col gap-2">
+          <div className="glass-card rounded-2xl p-4 bg-primary-fixed/25 transition-colors flex flex-col gap-2">
             <button
               type="button"
               onClick={onCycleSmartTip}
@@ -248,11 +242,21 @@ export const AppShell: React.FC<AppShellProps> = ({
       </aside>
 
       {/* Main Shell */}
-      <div className="flex-1 md:pl-[240px] min-h-screen flex flex-col min-w-0 pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:pb-12">
-        {/* TopAppBar: Clean title/date, period selector, and alerts */}
-        <header className="sticky top-0 z-30 flex flex-wrap justify-between items-center w-full px-3.5 sm:px-4 md:px-6 py-2 bg-surface/90 backdrop-blur-md gap-2 sm:gap-3 border-b border-outline-variant/25">
-          {/* Left: Breadcrumb + Live Malaysia Date */}
-          <div className="flex flex-col min-w-0">
+      <div className="flex-1 md:pl-[240px] min-h-dvh flex flex-col min-w-0 pb-40 md:pb-12">
+        {/* TopAppBar: Clean safe-area header */}
+        <header className="sticky top-0 z-30 flex justify-between items-center w-full px-4 md:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 bg-surface/92 backdrop-blur-md gap-3 border-b border-outline-variant/25">
+          {/* Mobile Header Left: Page Title + Date ONLY (no breadcrumbs) */}
+          <div className="md:hidden flex flex-col min-w-0">
+            <span className="text-base font-bold text-on-surface truncate leading-tight">
+              {mobilePageTitle}
+            </span>
+            <p className="text-xs font-medium text-on-surface-variant truncate">
+              {liveDateLabel}
+            </p>
+          </div>
+
+          {/* Desktop Header Left: Brand/Breadcrumb + Live Malaysia Date */}
+          <div className="hidden md:flex flex-col min-w-0">
             <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-sm font-semibold min-w-0">
               {breadcrumbParent ? (
                 <button
@@ -274,88 +278,32 @@ export const AppShell: React.FC<AppShellProps> = ({
               <ChevronRight size={14} className="text-on-surface-variant shrink-0" />
               <span className="text-on-surface truncate">{breadcrumbCurrent}</span>
             </nav>
-            <p className="text-[11px] font-medium text-on-surface-variant truncate">
+            <p className="text-xs font-medium text-on-surface-variant truncate">
               {liveDateLabel}
             </p>
-          </div>
-
-          {/* Month / Cycle Switcher (sleek full-width bar on mobile, centered on desktop) */}
-          <div className="order-last sm:order-none w-full sm:w-auto flex items-center justify-center">
-            <div className="w-full sm:w-auto inline-flex items-center justify-between sm:justify-center rounded-xl bg-surface-container-low/80 border border-outline-variant/30 px-1 py-0.5 gap-1">
-              <button
-                type="button"
-                aria-label={
-                  cycleMode === 'payday'
-                    ? lang === 'bm'
-                      ? 'Kitaran sebelumnya'
-                      : 'Previous cycle'
-                    : lang === 'bm'
-                      ? 'Bulan sebelumnya'
-                      : 'Previous month'
-                }
-                onClick={() => onShiftMonth(-1)}
-                className="w-9 h-9 sm:w-8 sm:h-8 rounded-lg hover:bg-surface-container active:scale-95 flex items-center justify-center text-on-surface-variant shrink-0"
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <div className="flex items-center justify-center gap-1.5 min-w-0 px-1.5">
-                <span className="text-xs font-bold text-on-surface truncate">
-                  {selectedMonthLabel}
-                </span>
-                {isNotCurrentMonth && (
-                  <button
-                    type="button"
-                    onClick={onBackToCurrentMonth}
-                    title={backToCurrentLabel}
-                    className="min-h-[28px] px-2.5 py-0.5 rounded-lg bg-primary text-on-primary text-[11px] font-semibold inline-flex items-center gap-1 hover:bg-primary-container active:scale-95 whitespace-nowrap shrink-0"
-                  >
-                    <RotateCcw size={11} />
-                    <span className="sm:hidden">{backToCurrentShortLabel}</span>
-                    <span className="hidden sm:inline">{backToCurrentLabel}</span>
-                  </button>
-                )}
-              </div>
-              <button
-                type="button"
-                aria-label={
-                  cycleMode === 'payday'
-                    ? lang === 'bm'
-                      ? 'Kitaran berikutnya'
-                      : 'Next cycle'
-                    : lang === 'bm'
-                      ? 'Bulan berikutnya'
-                      : 'Next month'
-                }
-                onClick={() => onShiftMonth(1)}
-                className="w-9 h-9 sm:w-8 sm:h-8 rounded-lg hover:bg-surface-container active:scale-95 flex items-center justify-center text-on-surface-variant shrink-0"
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
           </div>
 
           {/* Right Controls: Offline status (when offline) + Alerts Bell */}
           <div className="flex items-center gap-2 shrink-0">
             <OfflineIndicator lang={lang} />
 
-            {/* Alerts Bell */}
             <div className="relative">
               <button
                 type="button"
                 aria-label={lang === 'bm' ? 'Peringatan' : 'Reminders'}
                 onClick={() => setAlertsOpen((v) => !v)}
-                className="w-10 h-10 rounded-xl bg-surface-container-low/80 border border-outline-variant/30 flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors relative"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-surface-container-low/90 border border-outline-variant/35 flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors relative"
               >
-                <Bell size={17} />
+                <Bell size={18} />
                 {alerts.length > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-danger text-white text-[10px] font-bold flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-danger text-white text-[10px] font-bold flex items-center justify-center">
                     {alerts.length}
                   </span>
                 )}
               </button>
 
               {alertsOpen && (
-                <div className="absolute right-0 mt-2 w-80 max-w-[90vw] glass-card bg-surface-container-lowest/95 rounded-2xl p-4 shadow-2xl border border-outline-variant/40 z-50 flex flex-col gap-2.5">
+                <div className="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+4rem)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 glass-card bg-surface-container-lowest/98 rounded-2xl p-4 shadow-2xl border border-outline-variant/40 z-50 flex flex-col gap-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-on-surface uppercase tracking-wider">
                       {lang === 'bm' ? 'Peringatan Bajet' : 'Budget Alerts'}
@@ -363,13 +311,13 @@ export const AppShell: React.FC<AppShellProps> = ({
                     <button
                       type="button"
                       onClick={() => setAlertsOpen(false)}
-                      className="text-xs text-primary font-semibold"
+                      className="min-h-[36px] px-2 text-xs text-primary font-semibold"
                     >
                       {lang === 'bm' ? 'Tutup' : 'Close'}
                     </button>
                   </div>
                   {alerts.length === 0 ? (
-                    <p className="text-xs text-on-surface-variant py-2">
+                    <p className="text-sm text-on-surface-variant py-2">
                       {lang === 'bm'
                         ? 'Semua terkawal! Tiada amaran buat masa ini.'
                         : 'All clear! No alerts right now.'}
@@ -392,7 +340,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                                 : 'bg-surface-container-low border-outline-variant/40 text-on-surface'
                           }`}
                         >
-                          <p className="font-bold">{al.title}</p>
+                          <p className="font-bold text-sm">{al.title}</p>
                           <p className="text-on-surface-variant mt-0.5 leading-snug">{al.message}</p>
                         </button>
                       ))}
@@ -405,27 +353,28 @@ export const AppShell: React.FC<AppShellProps> = ({
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 md:px-6 pt-4 sm:pt-6 flex flex-col gap-5 sm:gap-6">
+        <main className="flex-1 w-full max-w-6xl mx-auto px-4 md:px-6 pt-4 sm:pt-6 flex flex-col gap-4 sm:gap-5 min-w-0">
           {children}
         </main>
       </div>
 
-      {/* Global Floating "+" Quick-Add FAB */}
+      {/* Global Floating "+" Quick-Add FAB (56px, safe-area offset above mobile bottom bar) */}
       <button
         type="button"
         aria-label={t(lang, 'quick_add')}
         title={t(lang, 'quick_add')}
         onClick={onOpenQuickAdd}
-        className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 md:bottom-7 md:right-7 z-40 h-14 px-5 rounded-full bg-primary hover:bg-primary-container text-on-primary shadow-xl flex items-center gap-2 font-bold text-sm active:scale-95 transition-all"
+        style={{ bottom: 'calc(env(safe-area-inset-bottom) + 88px)' }}
+        className="fixed right-4 md:bottom-7 md:right-7 z-40 w-14 h-14 md:w-auto md:px-5 rounded-full bg-primary hover:bg-primary-container text-on-primary shadow-xl flex items-center justify-center gap-2 font-bold text-sm active:scale-95 transition-all"
       >
-        <Plus size={22} />
-        <span className="hidden sm:inline">{t(lang, 'quick_add')}</span>
+        <Plus size={24} />
+        <span className="hidden md:inline">{t(lang, 'quick_add')}</span>
       </button>
 
-      {/* Mobile BottomNavBar */}
+      {/* Mobile Fixed Bottom Tab Bar (5 equal items + safe area bottom) */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] bg-surface/95 backdrop-blur-lg rounded-t-2xl shadow-lg border-t border-outline-variant/30"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 items-center px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-surface/96 backdrop-blur-lg shadow-[0_-4px_20px_-4px_rgba(15,23,42,0.08)] border-t border-outline-variant/30"
       >
         {NAV_ITEMS.map((item) => {
           const isActive = activeTab === item.id;
@@ -436,14 +385,14 @@ export const AppShell: React.FC<AppShellProps> = ({
               type="button"
               aria-current={isActive ? 'page' : undefined}
               onClick={() => onSelectTab(item.id)}
-              className={`flex-1 flex flex-col items-center justify-center px-1.5 py-1.5 rounded-xl active:scale-95 transition-all min-w-[56px] min-h-[52px] ${
+              className={`flex flex-col items-center justify-center px-1 py-1.5 rounded-xl active:scale-95 transition-all min-w-0 min-h-[52px] ${
                 isActive
-                  ? 'bg-primary-container text-on-primary-container'
+                  ? 'bg-primary/14 text-primary font-bold'
                   : 'text-on-surface-variant hover:bg-surface-container/60'
               }`}
             >
-              <NavIcon size={19} />
-              <span className="text-[11px] font-medium whitespace-nowrap mt-0.5">
+              <NavIcon size={20} />
+              <span className="text-[11px] leading-tight truncate max-w-full mt-1">
                 {t(lang, item.key)}
               </span>
             </button>

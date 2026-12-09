@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
+  Camera,
   Check,
   ChevronRight,
+  Coins,
   Compass,
   Download,
   Edit3,
@@ -11,6 +13,7 @@ import {
   FileSpreadsheet,
   FileText,
   Globe,
+  Loader2,
   LogOut,
   Mail,
   Plus,
@@ -25,12 +28,14 @@ import {
   X,
 } from 'lucide-react';
 import { t, translateCategory } from '../i18n';
+import { fileToAvatarDataUrl } from '../imageUtils';
 import {
   addDaysToDateKey,
   computeNextMonthlyDateKey,
   dateKeyToMs,
   exportExpensesToCsv,
   exportExpensesToXlsx,
+  formatCampusName,
   formatCycleLabel,
   formatRM,
   formatShortDate,
@@ -96,6 +101,7 @@ interface BudgetPlanViewProps {
     monthlyAllowance: number;
     carryOverEnabled: boolean;
   }) => void;
+  onUpdateAvatar: (avatarUrl: string) => Promise<void>;
   onDownloadAllData: () => void;
   onStartGuidedTour: () => void;
   onDeleteAccount: () => Promise<void>;
@@ -174,6 +180,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
   onSaveSavingsGoal,
   onDeleteSavingsGoal,
   onUpdateProfile,
+  onUpdateAvatar,
   onDownloadAllData,
   onStartGuidedTour,
   onDeleteAccount,
@@ -183,6 +190,10 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
   const today = getMalaysiaDateParts();
   const budgetLimitsEnabled = user.budgetLimitsEnabled !== false;
   const dailySafeToSpendEnabled = user.dailySafeToSpendEnabled !== false;
+  const displayCampus = formatCampusName(user.campus) || 'UiTM Kota Kinabalu';
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
 
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('budget');
 
@@ -256,6 +267,52 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
     window.setTimeout(() => {
       setCompletedExport((prev) => (prev === kind ? null : prev));
     }, 2200);
+  };
+
+  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setAvatarError(null);
+    setUploadingAvatar(true);
+    try {
+      const dataUrl = await fileToAvatarDataUrl(file);
+      await onUpdateAvatar(dataUrl);
+      onShowToast?.(
+        lang === 'bm' ? 'Foto profil berjaya dikemaskini!' : 'Profile photo updated!',
+      );
+    } catch (err) {
+      setAvatarError(
+        err instanceof Error
+          ? err.message
+          : lang === 'bm'
+            ? 'Gagal memuat naik foto.'
+            : 'Unable to upload photo.',
+      );
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setAvatarError(null);
+    setUploadingAvatar(true);
+    try {
+      await onUpdateAvatar('');
+      onShowToast?.(
+        lang === 'bm' ? 'Foto profil dipadam.' : 'Profile photo removed.',
+      );
+    } catch (err) {
+      setAvatarError(
+        err instanceof Error
+          ? err.message
+          : lang === 'bm'
+            ? 'Gagal memadam foto.'
+            : 'Unable to remove photo.',
+      );
+    } finally {
+      setUploadingAvatar(false);
+    }
   };
 
   const handleSaveIncome = (e: React.FormEvent) => {
@@ -446,7 +503,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
     e.preventDefault();
     const cleanName = draftName.trim().slice(0, 80) || user.name;
     const firstName = cleanName.split(/\s+/)[0]?.slice(0, 40) || 'Siswa';
-    const cleanCampus = draftCampus.trim().slice(0, 80) || 'UiTM Shah Alam';
+    const cleanCampus = formatCampusName(draftCampus.trim().slice(0, 80)) || 'UiTM Kota Kinabalu';
     const paydayDay = Math.max(1, Math.min(31, Number.parseInt(draftPayday, 10) || 1));
     const parsedAllowance = draftAllowance.trim()
       ? Math.max(0, Number.parseFloat(draftAllowance) || 0)
@@ -534,14 +591,14 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
   ];
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4 min-w-0">
       {/* Compact Header */}
-      <header className="flex flex-col gap-1">
-        <h1 className="text-[26px] sm:text-[28px] leading-tight tracking-[-0.015em] font-bold text-on-surface">
+      <header className="flex flex-col gap-1 min-w-0">
+        <h1 className="text-2xl sm:text-[28px] leading-tight tracking-[-0.015em] font-bold text-on-surface break-words">
           {t(lang, 'income_budget')}
         </h1>
-        <p className="text-xs text-on-surface-variant">
-          {user.name} · {user.campus}
+        <p className="text-sm text-on-surface-variant break-words">
+          {user.name} · {displayCampus}
         </p>
       </header>
 
@@ -699,7 +756,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                       onChange={(e) =>
                         onUpdateBudgetCycle('payday', Number.parseInt(e.target.value, 10) || 1)
                       }
-                      className="min-h-[40px] px-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-xs font-bold text-on-surface tabular-nums"
+                      className="min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-base sm:text-xs font-bold text-on-surface tabular-nums"
                     >
                       {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
                         <option key={d} value={d}>
@@ -761,7 +818,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                     setIncDateKey(today.dateKey);
                     setAddIncomeOpen(true);
                   }}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1"
+                  className="min-h-[44px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1"
                 >
                   <Plus size={15} />
                   <span>{t(lang, 'add')}</span>
@@ -801,7 +858,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                       setIncDateKey(today.dateKey);
                       setAddIncomeOpen(true);
                     }}
-                    className="mt-1 min-h-[40px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1"
+                    className="mt-1 min-h-[44px] px-4 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1"
                   >
                     <Plus size={14} />
                     <span>{lang === 'bm' ? 'Tambah Pendapatan' : 'Add Income'}</span>
@@ -820,7 +877,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                         </div>
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-on-surface truncate">{src.name}</p>
-                          <p className="text-[11px] text-on-surface-variant">
+                          <p className="text-xs text-on-surface-variant">
                             {src.isRecurring
                               ? lang === 'bm'
                                 ? 'Bulanan berulang'
@@ -832,7 +889,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <span className="text-sm font-bold text-success tabular-nums">
                           +{formatRM(src.monthlyAmount)}
                         </span>
@@ -840,7 +897,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                           type="button"
                           aria-label={lang === 'bm' ? `Padam ${src.name}` : `Delete ${src.name}`}
                           onClick={() => onDeleteIncome(src.id)}
-                          className="w-9 h-9 rounded-lg text-outline hover:text-danger flex items-center justify-center"
+                          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg text-outline hover:text-danger flex items-center justify-center"
                         >
                           <Trash2 size={15} />
                         </button>
@@ -872,7 +929,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                     setNewComAmount('');
                     setEditCommitmentsOpen(true);
                   }}
-                  className="min-h-[40px] px-3 rounded-xl bg-surface-container-lowest border border-outline-variant/40 text-primary text-xs font-semibold flex items-center gap-1.5 hover:bg-surface-container"
+                  className="min-h-[44px] px-3.5 rounded-xl bg-surface-container-lowest border border-outline-variant/40 text-primary text-xs font-semibold flex items-center gap-1.5 hover:bg-surface-container"
                 >
                   <Edit3 size={14} />
                   <span>{lang === 'bm' ? 'Sunting' : 'Edit'}</span>
@@ -897,7 +954,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                       setNewComAmount('');
                       setEditCommitmentsOpen(true);
                     }}
-                    className="mt-1 min-h-[40px] px-3.5 rounded-xl bg-surface-container-lowest border border-outline-variant/60 text-primary text-xs font-semibold hover:bg-surface-container inline-flex items-center gap-1.5"
+                    className="mt-1 min-h-[44px] px-4 rounded-xl bg-surface-container-lowest border border-outline-variant/60 text-primary text-xs font-semibold hover:bg-surface-container inline-flex items-center gap-1.5"
                   >
                     <Edit3 size={13} />
                     <span>{lang === 'bm' ? 'Tambah Komitmen' : 'Add Commitments'}</span>
@@ -944,7 +1001,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
               <button
                 type="button"
                 onClick={() => openCategoryModal()}
-                className="min-h-[40px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold inline-flex items-center gap-1 shrink-0"
+                className="min-h-[44px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold inline-flex items-center gap-1 shrink-0"
               >
                 <Plus size={14} />
                 <span>{lang === 'bm' ? 'Kategori' : 'Custom'}</span>
@@ -996,7 +1053,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                       type="button"
                       aria-label={lang === 'bm' ? `Sunting ${cat.name}` : `Edit ${cat.name}`}
                       onClick={() => openCategoryModal(cat)}
-                      className="w-9 h-9 rounded-lg text-outline hover:text-primary flex items-center justify-center"
+                      className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg text-outline hover:text-primary flex items-center justify-center"
                     >
                       <Edit3 size={15} />
                     </button>
@@ -1005,7 +1062,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                         type="button"
                         aria-label={lang === 'bm' ? `Padam ${cat.name}` : `Delete ${cat.name}`}
                         onClick={() => onDeleteCategory(cat.id)}
-                        className="w-9 h-9 rounded-lg text-outline hover:text-danger flex items-center justify-center"
+                        className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg text-outline hover:text-danger flex items-center justify-center"
                       >
                         <Trash2 size={15} />
                       </button>
@@ -1017,7 +1074,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
           </section>
 
           {/* Recurring Transactions & Savings Goals */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
             {/* Recurring Transactions */}
             <section className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col gap-4">
               <div className="flex items-center justify-between gap-2">
@@ -1036,7 +1093,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                     setRecError(null);
                     setRecModalOpen(true);
                   }}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold inline-flex items-center gap-1"
+                  className="min-h-[44px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold inline-flex items-center gap-1"
                 >
                   <Plus size={14} />
                   <span>{t(lang, 'add')}</span>
@@ -1065,7 +1122,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                       setRecError(null);
                       setRecModalOpen(true);
                     }}
-                    className="mt-1 min-h-[40px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1"
+                    className="mt-1 min-h-[44px] px-4 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1"
                   >
                     <Plus size={14} />
                     <span>{lang === 'bm' ? 'Tambah Jadual' : 'Add Schedule'}</span>
@@ -1097,7 +1154,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                           · {lang === 'bm' ? 'Seterusnya' : 'Next'}: {item.nextDueDateKey}
                         </p>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
                           onClick={() =>
@@ -1115,7 +1172,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                               false,
                             )
                           }
-                          className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-bold ${
+                          className={`min-h-[44px] px-3 rounded-lg text-xs font-bold ${
                             item.active
                               ? 'bg-success/15 text-success'
                               : 'bg-surface-container text-on-surface-variant'
@@ -1127,7 +1184,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                           type="button"
                           aria-label={lang === 'bm' ? `Padam ${item.title}` : `Delete ${item.title}`}
                           onClick={() => onDeleteRecurring(item.id)}
-                          className="w-9 h-9 rounded-lg text-outline hover:text-danger flex items-center justify-center"
+                          className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg text-outline hover:text-danger flex items-center justify-center"
                         >
                           <Trash2 size={15} />
                         </button>
@@ -1154,7 +1211,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                     setGoalError(null);
                     setGoalModalOpen(true);
                   }}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold inline-flex items-center gap-1"
+                  className="min-h-[44px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold inline-flex items-center gap-1"
                 >
                   <Plus size={14} />
                   <span>{lang === 'bm' ? 'Sasaran' : 'New Goal'}</span>
@@ -1183,7 +1240,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                       setGoalError(null);
                       setGoalModalOpen(true);
                     }}
-                    className="mt-1 min-h-[40px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1"
+                    className="mt-1 min-h-[44px] px-4 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1"
                   >
                     <Plus size={14} />
                     <span>{lang === 'bm' ? 'Cipta Sasaran' : 'New Goal'}</span>
@@ -1209,7 +1266,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                               {g.targetDateKey ? ` · ${g.targetDateKey}` : ''}
                             </p>
                           </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
                               onClick={() => {
@@ -1217,7 +1274,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                                 setTopUpAmount('');
                                 setTopUpError(null);
                               }}
-                              className="min-h-[36px] px-3 rounded-lg bg-primary-fixed text-on-primary-fixed-variant text-xs font-semibold hover:opacity-90"
+                              className="min-h-[44px] px-3 rounded-lg bg-primary-fixed text-on-primary-fixed-variant text-xs font-semibold hover:opacity-90"
                             >
                               + {lang === 'bm' ? 'Tambah' : 'Top Up'}
                             </button>
@@ -1225,7 +1282,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                               type="button"
                               aria-label={lang === 'bm' ? `Padam ${g.title}` : `Delete ${g.title}`}
                               onClick={() => onDeleteSavingsGoal(g.id)}
-                              className="w-9 h-9 rounded-lg text-outline hover:text-danger flex items-center justify-center"
+                              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg text-outline hover:text-danger flex items-center justify-center"
                             >
                               <Trash2 size={15} />
                             </button>
@@ -1246,35 +1303,103 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
 
       {/* TAB 3: ACCOUNT, PREFERENCES, DATA & HELP */}
       {settingsTab === 'account' && (
-        <div className="flex flex-col gap-5">
-          {/* Student Profile Card */}
-          <section className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-12 h-12 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center text-base font-bold shrink-0">
-                {userInitials}
+        <div className="flex flex-col gap-4 min-w-0">
+          {/* Student Profile Card with Avatar Upload */}
+          <section className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col gap-4">
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleAvatarFileChange}
+              className="hidden"
+            />
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <button
+                  type="button"
+                  disabled={uploadingAvatar}
+                  onClick={() => avatarInputRef.current?.click()}
+                  aria-label={t(lang, user.avatarUrl ? 'change_photo' : 'upload_photo')}
+                  className="relative w-16 h-16 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center text-lg font-bold shrink-0 overflow-hidden border border-primary/20 shadow-sm group"
+                >
+                  {user.avatarUrl ? (
+                    <img
+                      src={user.avatarUrl}
+                      alt={user.name}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span>{userInitials}</span>
+                  )}
+                  <span className="absolute inset-0 bg-on-background/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                    <Camera size={18} />
+                  </span>
+                  {uploadingAvatar && (
+                    <span className="absolute inset-0 bg-on-background/55 flex items-center justify-center text-white">
+                      <Loader2 size={18} className="animate-spin" />
+                    </span>
+                  )}
+                </button>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-base font-bold text-on-surface truncate">{user.name}</h2>
+                  <p className="text-sm text-on-surface-variant break-words leading-snug">
+                    {user.email}
+                  </p>
+                  <p className="text-xs font-medium text-primary mt-0.5 break-words">
+                    {displayCampus}
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <h2 className="text-base font-bold text-on-surface truncate">{user.name}</h2>
-                <p className="text-xs text-on-surface-variant truncate">
-                  {user.email} · {user.campus}
-                </p>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={uploadingAvatar}
+                  onClick={() => avatarInputRef.current?.click()}
+                  className="min-h-[44px] px-3.5 rounded-xl bg-primary-fixed/60 text-on-primary-fixed-variant text-xs font-semibold hover:bg-primary-fixed inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+                >
+                  {uploadingAvatar ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Camera size={14} />
+                  )}
+                  <span>{t(lang, user.avatarUrl ? 'change_photo' : 'upload_photo')}</span>
+                </button>
+                {user.avatarUrl && (
+                  <button
+                    type="button"
+                    disabled={uploadingAvatar}
+                    onClick={handleRemoveAvatar}
+                    className="min-h-[44px] px-3 rounded-xl bg-error-container/40 text-danger text-xs font-semibold hover:bg-error-container inline-flex items-center justify-center gap-1 disabled:opacity-60"
+                  >
+                    <Trash2 size={14} />
+                    <span>{t(lang, 'remove_photo')}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftName(user.name);
+                    setDraftCampus(displayCampus);
+                    setDraftPayday(String(user.paydayDay || 1));
+                    setDraftAllowance(user.monthlyAllowance > 0 ? user.monthlyAllowance.toFixed(2) : '');
+                    setDraftCarryOver(user.carryOverEnabled);
+                    setAvatarError(null);
+                    setEditProfileOpen(true);
+                  }}
+                  className="min-h-[44px] px-4 rounded-xl bg-surface-container-low text-on-surface text-xs font-semibold hover:bg-surface-container inline-flex items-center justify-center gap-1.5 border border-outline-variant/40"
+                >
+                  <Edit3 size={14} />
+                  <span>{lang === 'en' ? 'Edit Profile' : 'Sunting Profil'}</span>
+                </button>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setDraftName(user.name);
-                setDraftCampus(user.campus);
-                setDraftPayday(String(user.paydayDay || 1));
-                setDraftAllowance(user.monthlyAllowance > 0 ? user.monthlyAllowance.toFixed(2) : '');
-                setDraftCarryOver(user.carryOverEnabled);
-                setEditProfileOpen(true);
-              }}
-              className="min-h-[44px] px-4 rounded-xl bg-surface-container-low text-on-surface text-xs font-semibold hover:bg-surface-container inline-flex items-center justify-center gap-1.5 shrink-0"
-            >
-              <Edit3 size={14} />
-              <span>{lang === 'en' ? 'Edit Profile' : 'Sunting Profil'}</span>
-            </button>
+
+            {avatarError && (
+              <p role="alert" className="text-xs font-semibold text-danger">
+                {avatarError}
+              </p>
+            )}
           </section>
 
           {/* Appearance, Language & Reminders */}
@@ -1328,7 +1453,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                     onClick={() => {
                       if (lang !== 'bm') onToggleLang();
                     }}
-                    className={`min-h-[36px] min-w-[46px] px-3 rounded-lg text-xs font-bold transition-all ${
+                    className={`min-h-[38px] min-w-[46px] px-3 rounded-lg text-xs font-bold transition-all ${
                       lang === 'bm'
                         ? 'bg-primary text-on-primary shadow-sm'
                         : 'text-on-surface-variant hover:text-on-surface'
@@ -1342,7 +1467,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                     onClick={() => {
                       if (lang !== 'en') onToggleLang();
                     }}
-                    className={`min-h-[36px] min-w-[46px] px-3 rounded-lg text-xs font-bold transition-all ${
+                    className={`min-h-[38px] min-w-[46px] px-3 rounded-lg text-xs font-bold transition-all ${
                       lang === 'en'
                         ? 'bg-primary text-on-primary shadow-sm'
                         : 'text-on-surface-variant hover:text-on-surface'
@@ -1351,6 +1476,24 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                     EN
                   </button>
                 </div>
+              </div>
+
+              {/* Currency Display Row */}
+              <div className="min-h-[56px] py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Coins size={16} className="text-primary shrink-0" />
+                  <div className="min-w-0">
+                    <span className="block text-sm font-semibold text-on-surface">
+                      {t(lang, 'currency_label')}
+                    </span>
+                    <span className="block text-xs text-on-surface-variant">
+                      {lang === 'bm' ? 'Mata wang utama aplikasi' : 'Primary display currency'}
+                    </span>
+                  </div>
+                </div>
+                <span className="px-3 py-1.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs font-bold text-on-surface shrink-0">
+                  {t(lang, 'currency_value')}
+                </span>
               </div>
 
               {/* Reminder Switches */}
@@ -1669,7 +1812,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
         </div>
       )}
 
-      {/* Modals (Android Bottom-Sheet Responsive) */}
+      {/* Modals (Mobile Bottom-Sheet Responsive: 85dvh + sheet-enter + 16px mobile inputs) */}
       {addIncomeOpen && (
         <div
           className="fixed inset-0 z-50 bg-on-background/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -1679,7 +1822,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
         >
           <form
             onSubmit={handleSaveIncome}
-            className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[92dvh] overflow-y-auto"
+            className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[85dvh] overflow-y-auto sheet-enter"
           >
             <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
             <div className="flex items-center justify-between">
@@ -1688,8 +1831,9 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
               </h3>
               <button
                 type="button"
+                aria-label={lang === 'bm' ? 'Tutup' : 'Close'}
                 onClick={() => setAddIncomeOpen(false)}
-                className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low flex items-center justify-center"
               >
                 <X size={16} />
               </button>
@@ -1701,13 +1845,13 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
               value={incName}
               onChange={(e) => setIncName(e.target.value)}
               placeholder={lang === 'en' ? 'e.g. PTPTN / Family Allowance' : 'cth. PTPTN / Elaun'}
-              className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm"
+              className="w-full min-h-[48px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm"
             />
             <div className="grid grid-cols-2 gap-3">
               <select
                 value={incType}
                 onChange={(e) => setIncType(e.target.value as IncomeSourceType)}
-                className="min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-xs font-semibold"
+                className="min-h-[48px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-xs font-semibold"
               >
                 <option value="allowance">{lang === 'bm' ? 'Elaun Keluarga' : 'Allowance'}</option>
                 <option value="ptptn">PTPTN</option>
@@ -1720,11 +1864,11 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 type="date"
                 value={incDateKey}
                 onChange={(e) => setIncDateKey(e.target.value)}
-                className="min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-xs"
+                className="min-h-[48px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-xs"
               />
             </div>
             <div className="relative flex items-center">
-              <span className="absolute left-3 text-xs font-bold text-on-surface-variant">RM</span>
+              <span className="absolute left-3 text-sm font-bold text-on-surface-variant">RM</span>
               <input
                 type="text"
                 inputMode="decimal"
@@ -1734,10 +1878,10 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                   setIncError(null);
                   setIncAmount(sanitizeDecimalDraft(e.target.value));
                 }}
-                className="w-full min-h-[46px] pl-10 pr-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm font-bold tabular-nums"
+                className="w-full min-h-[48px] pl-11 pr-3 rounded-xl bg-surface-container-low border border-outline-variant text-base font-bold tabular-nums"
               />
             </div>
-            <label className="flex items-center gap-2.5 text-xs font-medium text-on-surface cursor-pointer min-h-[36px]">
+            <label className="flex items-center gap-2.5 text-sm font-medium text-on-surface cursor-pointer min-h-[44px]">
               <input
                 type="checkbox"
                 checked={incRecurring}
@@ -1746,7 +1890,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
               />
               <span>{lang === 'bm' ? 'Berulang setiap bulan' : 'Repeats monthly'}</span>
             </label>
-            <label className="flex items-center gap-2.5 text-xs font-medium text-on-surface cursor-pointer min-h-[36px]">
+            <label className="flex items-center gap-2.5 text-sm font-medium text-on-surface cursor-pointer min-h-[44px]">
               <input
                 type="checkbox"
                 checked={incSmoothed}
@@ -1761,7 +1905,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
             </label>
             {incSmoothed && (
               <div className="flex items-center gap-2">
-                <span className="text-xs text-on-surface-variant">
+                <span className="text-sm text-on-surface-variant">
                   {lang === 'en' ? 'Months:' : 'Bulan:'}
                 </span>
                 <input
@@ -1770,14 +1914,14 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                   max="12"
                   value={incSemMonths}
                   onChange={(e) => setIncSemMonths(e.target.value)}
-                  className="w-20 min-h-[40px] px-2.5 rounded-lg bg-surface-container-low border border-outline-variant text-xs tabular-nums"
+                  className="w-24 min-h-[44px] px-3 rounded-lg bg-surface-container-low border border-outline-variant text-base sm:text-sm tabular-nums"
                 />
               </div>
             )}
             {incError && <p className="text-xs font-semibold text-danger">{incError}</p>}
             <button
               type="submit"
-              className="min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
+              className="min-h-[48px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
             >
               {lang === 'en' ? 'Save Income' : 'Simpan Pendapatan'}
             </button>
@@ -1794,7 +1938,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
         >
           <form
             onSubmit={handleSaveCategorySubmit}
-            className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[92dvh] overflow-y-auto"
+            className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[85dvh] overflow-y-auto sheet-enter"
           >
             <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
             <div className="flex items-center justify-between">
@@ -1809,8 +1953,9 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
               </h3>
               <button
                 type="button"
+                aria-label={lang === 'bm' ? 'Tutup' : 'Close'}
                 onClick={() => setCatModalOpen(false)}
-                className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low flex items-center justify-center"
               >
                 <X size={16} />
               </button>
@@ -1826,7 +1971,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 value={catName}
                 onChange={(e) => setCatName(e.target.value)}
                 placeholder="e.g. Printing / Dobi"
-                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm disabled:opacity-60"
+                className="w-full min-h-[48px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm disabled:opacity-60"
               />
             </div>
             {budgetLimitsEnabled ? (
@@ -1835,7 +1980,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                   {lang === 'bm' ? 'Had Bajet Bulanan (RM, pilihan)' : 'Monthly Budget Limit (RM, optional)'}
                 </label>
                 <div className="relative flex items-center">
-                  <span className="absolute left-3 text-xs font-bold text-on-surface-variant">RM</span>
+                  <span className="absolute left-3 text-sm font-bold text-on-surface-variant">RM</span>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -1845,7 +1990,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                       setCatError(null);
                       setCatBudget(sanitizeDecimalDraft(e.target.value));
                     }}
-                    className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm tabular-nums"
+                    className="w-full min-h-[48px] pl-11 pr-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm tabular-nums"
                   />
                 </div>
               </div>
@@ -1866,13 +2011,13 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                     key={ic}
                     type="button"
                     onClick={() => setCatIcon(ic)}
-                    className={`w-9 h-9 rounded-lg flex items-center justify-center border ${
+                    className={`w-11 h-11 rounded-lg flex items-center justify-center border ${
                       catIcon === ic
                         ? 'bg-primary text-on-primary border-primary'
                         : 'bg-surface-container-low text-on-surface-variant border-outline-variant/40'
                     }`}
                   >
-                    <CategoryIcon icon={ic} size={15} />
+                    <CategoryIcon icon={ic} size={16} />
                   </button>
                 ))}
               </div>
@@ -1882,7 +2027,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                     key={col}
                     type="button"
                     onClick={() => setCatColor(col)}
-                    className={`w-7 h-7 rounded-full border-2 ${
+                    className={`w-8 h-8 rounded-full border-2 ${
                       catColor === col ? 'border-on-surface scale-110' : 'border-transparent'
                     }`}
                     style={{ backgroundColor: col }}
@@ -1893,7 +2038,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
             {catError && <p className="text-xs font-semibold text-danger">{catError}</p>}
             <button
               type="submit"
-              className="min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
+              className="min-h-[48px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
             >
               {lang === 'bm' ? 'Simpan Kategori' : 'Save Category'}
             </button>
@@ -1908,14 +2053,15 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
             if (e.target === e.currentTarget) setEditCommitmentsOpen(false);
           }}
         >
-          <div className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[92dvh] overflow-y-auto">
+          <div className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[85dvh] overflow-y-auto sheet-enter">
             <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-on-surface">{t(lang, 'fixed_commitments')}</h3>
               <button
                 type="button"
+                aria-label={lang === 'bm' ? 'Tutup' : 'Close'}
                 onClick={() => setEditCommitmentsOpen(false)}
-                className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low flex items-center justify-center"
               >
                 <X size={16} />
               </button>
@@ -1933,7 +2079,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                         ),
                       )
                     }
-                    className="flex-1 min-h-[42px] px-2.5 rounded-lg bg-surface-container-low border border-outline-variant text-xs"
+                    className="flex-1 min-w-0 min-h-[44px] px-2.5 rounded-lg bg-surface-container-low border border-outline-variant text-base sm:text-xs"
                   />
                   <input
                     type="number"
@@ -1948,14 +2094,15 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                         ),
                       )
                     }
-                    className="w-24 min-h-[42px] px-2.5 rounded-lg bg-surface-container-low border border-outline-variant text-xs tabular-nums"
+                    className="w-24 min-h-[44px] px-2.5 rounded-lg bg-surface-container-low border border-outline-variant text-base sm:text-xs tabular-nums"
                   />
                   <button
                     type="button"
+                    aria-label={lang === 'bm' ? 'Padam' : 'Delete'}
                     onClick={() =>
                       setDraftCommitments((prev) => prev.filter((item) => item.id !== c.id))
                     }
-                    className="w-9 h-9 rounded-lg text-outline hover:text-danger flex items-center justify-center"
+                    className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg text-outline hover:text-danger flex items-center justify-center shrink-0"
                   >
                     <Trash2 size={15} />
                   </button>
@@ -1968,7 +2115,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 value={newComName}
                 onChange={(e) => setNewComName(e.target.value)}
                 placeholder={lang === 'en' ? 'New commitment' : 'Komitmen baharu'}
-                className="flex-1 min-h-[42px] px-2.5 rounded-lg bg-surface-container-low border border-outline-variant text-xs"
+                className="flex-1 min-w-0 min-h-[44px] px-2.5 rounded-lg bg-surface-container-low border border-outline-variant text-base sm:text-xs"
               />
               <input
                 type="text"
@@ -1976,7 +2123,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 placeholder="0.00"
                 value={newComAmount}
                 onChange={(e) => setNewComAmount(sanitizeDecimalDraft(e.target.value))}
-                className="w-24 min-h-[42px] px-2.5 rounded-lg bg-surface-container-low border border-outline-variant text-xs tabular-nums"
+                className="w-24 min-h-[44px] px-2.5 rounded-lg bg-surface-container-low border border-outline-variant text-base sm:text-xs tabular-nums"
               />
               <button
                 type="button"
@@ -1996,7 +2143,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                   setNewComName('');
                   setNewComAmount('');
                 }}
-                className="min-h-[42px] px-3 rounded-lg bg-surface-container text-primary text-xs font-semibold"
+                className="min-h-[44px] px-3 rounded-lg bg-surface-container text-primary text-xs font-semibold shrink-0"
               >
                 + {t(lang, 'add')}
               </button>
@@ -2007,7 +2154,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 onUpdateCommitments(draftCommitments);
                 setEditCommitmentsOpen(false);
               }}
-              className="min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
+              className="min-h-[48px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
             >
               {lang === 'en' ? 'Save Commitments' : 'Simpan Komitmen'}
             </button>
@@ -2024,7 +2171,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
         >
           <form
             onSubmit={handleSaveRecurringSubmit}
-            className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[92dvh] overflow-y-auto"
+            className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[85dvh] overflow-y-auto sheet-enter"
           >
             <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
             <div className="flex items-center justify-between">
@@ -2033,8 +2180,9 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
               </h3>
               <button
                 type="button"
+                aria-label={lang === 'bm' ? 'Tutup' : 'Close'}
                 onClick={() => setRecModalOpen(false)}
-                className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low flex items-center justify-center"
               >
                 <X size={16} />
               </button>
@@ -2043,7 +2191,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
               <button
                 type="button"
                 onClick={() => setRecKind('expense')}
-                className={`min-h-[42px] rounded-xl text-xs font-semibold ${
+                className={`min-h-[44px] rounded-xl text-xs font-semibold ${
                   recKind === 'expense'
                     ? 'bg-primary text-on-primary'
                     : 'bg-surface-container-low text-on-surface-variant'
@@ -2054,7 +2202,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
               <button
                 type="button"
                 onClick={() => setRecKind('income')}
-                className={`min-h-[42px] rounded-xl text-xs font-semibold ${
+                className={`min-h-[44px] rounded-xl text-xs font-semibold ${
                   recKind === 'income'
                     ? 'bg-primary text-on-primary'
                     : 'bg-surface-container-low text-on-surface-variant'
@@ -2070,10 +2218,10 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
               value={recTitle}
               onChange={(e) => setRecTitle(e.target.value)}
               placeholder={lang === 'bm' ? 'cth. Sewa Bilik / Spotify' : 'e.g. Room Rent / Spotify'}
-              className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm"
+              className="w-full min-h-[48px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm"
             />
             <div className="relative flex items-center">
-              <span className="absolute left-3 text-xs font-bold text-on-surface-variant">RM</span>
+              <span className="absolute left-3 text-sm font-bold text-on-surface-variant">RM</span>
               <input
                 type="text"
                 inputMode="decimal"
@@ -2083,14 +2231,14 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                   setRecError(null);
                   setRecAmount(sanitizeDecimalDraft(e.target.value));
                 }}
-                className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm font-bold tabular-nums"
+                className="w-full min-h-[48px] pl-11 pr-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm font-bold tabular-nums"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <select
                 value={recFreq}
                 onChange={(e) => setRecFreq(e.target.value as 'weekly' | 'monthly')}
-                className="min-h-[44px] px-2.5 rounded-xl bg-surface-container-low border border-outline-variant text-xs font-semibold"
+                className="min-h-[48px] px-2.5 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-xs font-semibold"
               >
                 <option value="monthly">{lang === 'bm' ? 'Bulanan' : 'Monthly'}</option>
                 <option value="weekly">{lang === 'bm' ? 'Mingguan' : 'Weekly'}</option>
@@ -2099,7 +2247,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 type="date"
                 value={recNextDate}
                 onChange={(e) => setRecNextDate(e.target.value)}
-                className="min-h-[44px] px-2.5 rounded-xl bg-surface-container-low border border-outline-variant text-xs"
+                className="min-h-[48px] px-2.5 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-xs"
               />
             </div>
             {recKind === 'expense' && (
@@ -2107,7 +2255,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 <select
                   value={recCat}
                   onChange={(e) => setRecCat(e.target.value)}
-                  className="min-h-[44px] px-2.5 rounded-xl bg-surface-container-low border border-outline-variant text-xs font-semibold"
+                  className="min-h-[48px] px-2.5 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-xs font-semibold"
                 >
                   {categories.map((c) => (
                     <option key={c.id} value={c.name}>
@@ -2118,7 +2266,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 <select
                   value={recPm}
                   onChange={(e) => setRecPm(e.target.value as PaymentMethod)}
-                  className="min-h-[44px] px-2.5 rounded-xl bg-surface-container-low border border-outline-variant text-xs font-semibold"
+                  className="min-h-[48px] px-2.5 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-xs font-semibold"
                 >
                   {PAYMENT_METHODS.map((pm) => (
                     <option key={pm} value={pm}>
@@ -2131,7 +2279,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
             {recError && <p className="text-xs font-semibold text-danger">{recError}</p>}
             <button
               type="submit"
-              className="min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
+              className="min-h-[48px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
             >
               {lang === 'bm' ? 'Simpan Jadual' : 'Save Schedule'}
             </button>
@@ -2148,7 +2296,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
         >
           <form
             onSubmit={handleSaveGoalSubmit}
-            className="w-full max-w-sm glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[92dvh] overflow-y-auto"
+            className="w-full max-w-sm glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[85dvh] overflow-y-auto sheet-enter"
           >
             <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
             <div className="flex items-center justify-between">
@@ -2157,8 +2305,9 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
               </h3>
               <button
                 type="button"
+                aria-label={lang === 'bm' ? 'Tutup' : 'Close'}
                 onClick={() => setGoalModalOpen(false)}
-                className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low flex items-center justify-center"
               >
                 <X size={16} />
               </button>
@@ -2170,10 +2319,10 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
               value={goalTitle}
               onChange={(e) => setGoalTitle(e.target.value)}
               placeholder={lang === 'bm' ? 'cth. Dana Kecemasan' : 'e.g. Emergency Tabung'}
-              className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm"
+              className="w-full min-h-[48px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm"
             />
             <div className="relative flex items-center">
-              <span className="absolute left-3 text-xs font-bold text-on-surface-variant">RM</span>
+              <span className="absolute left-3 text-sm font-bold text-on-surface-variant">RM</span>
               <input
                 type="text"
                 inputMode="decimal"
@@ -2183,7 +2332,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                   setGoalError(null);
                   setGoalTarget(sanitizeDecimalDraft(e.target.value));
                 }}
-                className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm font-bold tabular-nums"
+                className="w-full min-h-[48px] pl-11 pr-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm font-bold tabular-nums"
               />
             </div>
             <div>
@@ -2194,13 +2343,13 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 type="date"
                 value={goalDate}
                 onChange={(e) => setGoalDate(e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-xs"
+                className="w-full min-h-[48px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-xs"
               />
             </div>
             {goalError && <p className="text-xs font-semibold text-danger">{goalError}</p>}
             <button
               type="submit"
-              className="min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
+              className="min-h-[48px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
             >
               {lang === 'bm' ? 'Cipta Sasaran' : 'Create Goal'}
             </button>
@@ -2217,7 +2366,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
         >
           <form
             onSubmit={handleTopUpSubmit}
-            className="w-full max-w-sm glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[92dvh] overflow-y-auto"
+            className="w-full max-w-sm glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[85dvh] overflow-y-auto sheet-enter"
           >
             <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
             <div className="flex items-center justify-between">
@@ -2226,14 +2375,15 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
               </h3>
               <button
                 type="button"
+                aria-label={lang === 'bm' ? 'Tutup' : 'Close'}
                 onClick={() => setTopUpGoal(null)}
-                className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low flex items-center justify-center"
               >
                 <X size={16} />
               </button>
             </div>
             <div className="relative flex items-center">
-              <span className="absolute left-3 text-xs font-bold text-on-surface-variant">RM</span>
+              <span className="absolute left-3 text-sm font-bold text-on-surface-variant">RM</span>
               <input
                 type="text"
                 inputMode="decimal"
@@ -2244,13 +2394,13 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                   setTopUpError(null);
                   setTopUpAmount(sanitizeDecimalDraft(e.target.value));
                 }}
-                className="w-full min-h-[46px] pl-10 pr-3 rounded-xl bg-surface-container-low border border-outline-variant text-base font-bold tabular-nums"
+                className="w-full min-h-[48px] pl-11 pr-3 rounded-xl bg-surface-container-low border border-outline-variant text-base font-bold tabular-nums"
               />
             </div>
             {topUpError && <p className="text-xs font-semibold text-danger">{topUpError}</p>}
             <button
               type="submit"
-              className="min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
+              className="min-h-[48px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
             >
               {lang === 'bm' ? 'Simpan' : 'Add to Goal'}
             </button>
@@ -2267,7 +2417,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
         >
           <form
             onSubmit={handleSaveProfile}
-            className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[92dvh] overflow-y-auto"
+            className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[85dvh] overflow-y-auto sheet-enter"
           >
             <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
             <div className="flex items-center justify-between">
@@ -2276,12 +2426,51 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
               </h3>
               <button
                 type="button"
+                aria-label={lang === 'bm' ? 'Tutup' : 'Close'}
                 onClick={() => setEditProfileOpen(false)}
-                className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low flex items-center justify-center"
               >
                 <X size={16} />
               </button>
             </div>
+
+            {/* Avatar preview & upload inside Edit Profile sheet */}
+            <div className="flex items-center gap-3.5 p-3 rounded-xl bg-surface-container-low/70 border border-outline-variant/30">
+              <div className="w-14 h-14 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center text-base font-bold shrink-0 overflow-hidden border border-primary/20">
+                {user.avatarUrl ? (
+                  <img src={user.avatarUrl} alt={user.name} className="w-full h-full object-cover" />
+                ) : (
+                  <span>{userInitials}</span>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2 flex-1 min-w-0">
+                <button
+                  type="button"
+                  disabled={uploadingAvatar}
+                  onClick={() => avatarInputRef.current?.click()}
+                  className="min-h-[44px] px-3.5 rounded-xl bg-primary-fixed text-on-primary-fixed-variant text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  {uploadingAvatar ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Camera size={14} />
+                  )}
+                  <span>{t(lang, user.avatarUrl ? 'change_photo' : 'upload_photo')}</span>
+                </button>
+                {user.avatarUrl && (
+                  <button
+                    type="button"
+                    disabled={uploadingAvatar}
+                    onClick={handleRemoveAvatar}
+                    className="min-h-[44px] px-3 rounded-xl bg-error-container/50 text-danger text-xs font-semibold inline-flex items-center gap-1"
+                  >
+                    <Trash2 size={14} />
+                    <span>{t(lang, 'remove_photo')}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-semibold text-on-surface-variant mb-1">
                 {lang === 'en' ? 'Display Name' : 'Nama Paparan'}
@@ -2291,7 +2480,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 required
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm"
+                className="w-full min-h-[48px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm"
               />
             </div>
             <div>
@@ -2303,7 +2492,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 required
                 value={draftCampus}
                 onChange={(e) => setDraftCampus(e.target.value)}
-                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm"
+                className="w-full min-h-[48px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -2318,7 +2507,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                   required
                   value={draftPayday}
                   onChange={(e) => setDraftPayday(e.target.value)}
-                  className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm tabular-nums"
+                  className="w-full min-h-[48px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm tabular-nums"
                 />
               </div>
               <div>
@@ -2331,13 +2520,13 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                   placeholder="0.00"
                   value={draftAllowance}
                   onChange={(e) => setDraftAllowance(sanitizeDecimalDraft(e.target.value))}
-                  className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-sm tabular-nums"
+                  className="w-full min-h-[48px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm tabular-nums"
                 />
               </div>
             </div>
             <button
               type="submit"
-              className="min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
+              className="min-h-[48px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
             >
               {lang === 'en' ? 'Save Profile' : 'Simpan Profil'}
             </button>
@@ -2352,7 +2541,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
             if (e.target === e.currentTarget && !deletingAcct) setDeleteAcctOpen(false);
           }}
         >
-          <div className="w-full max-w-sm glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[92dvh] overflow-y-auto">
+          <div className="w-full max-w-sm glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[85dvh] overflow-y-auto sheet-enter">
             <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-error-container text-danger flex items-center justify-center shrink-0">
@@ -2362,7 +2551,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 {lang === 'bm' ? 'Padam Akaun Selama-lamanya?' : 'Permanently Delete Account?'}
               </h3>
             </div>
-            <p className="text-xs text-on-surface-variant leading-relaxed">
+            <p className="text-sm text-on-surface-variant leading-relaxed">
               {lang === 'bm'
                 ? 'Semua perbelanjaan, pendapatan, kumpulan bil kongsi, dan profil anda akan dipadam daripada sistem dan tidak boleh dikembalikan.'
                 : 'All of your expenses, income, split groups, savings goals, and profile data will be permanently erased.'}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, CheckCircle2, SlidersHorizontal, Users } from 'lucide-react';
+import { ArrowRight, Check, CheckCircle2, SlidersHorizontal, Users, X } from 'lucide-react';
 import { t } from '../i18n';
 import {
   dateKeyToMs,
@@ -54,8 +54,6 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
   const [useRounding, setUseRounding] = useState(true);
 
   const [splitMethod, setSplitMethod] = useState<SplitMethod>('Equal');
-
-  // Empty start for exact amounts (never pre-filled with 0.00 or 12.50)
   const [exactAmounts, setExactAmounts] = useState<Record<string, string>>({});
 
   const [percentages, setPercentages] = useState<Record<string, number>>(() => {
@@ -91,6 +89,14 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
     }
   }, [step, initialDraft]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onCancel]);
+
   const subtotal = Math.max(0, Number.parseFloat(subtotalInput) || 0);
   const serviceChargeAmt = useServiceCharge ? Math.round(subtotal * 0.1 * 100) / 100 : 0;
   const sstAmt = useSst ? Math.round((subtotal + serviceChargeAmt) * 0.06 * 100) / 100 : 0;
@@ -123,7 +129,7 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
         const pct = total > 0 ? Math.round((val / total) * 100) : 0;
         result[m.id] = {
           amount: val,
-          subtitle: lang === 'en' ? `${pct}% · Exact RM` : `${pct}% · Jumlah tepat`,
+          subtitle: lang === 'en' ? `${pct}% · Custom RM` : `${pct}% · Jumlah tersuai`,
         };
       });
     } else if (splitMethod === '%') {
@@ -256,351 +262,308 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
     { num: 4, label: t(lang, 'step_review') },
   ];
 
+  const splitMethodLabels: Record<SplitMethod, { en: string; bm: string }> = {
+    Equal: { en: 'Equal', bm: 'Sama Rata' },
+    Exact: { en: 'Custom RM', bm: 'Jumlah Tersuai' },
+    '%': { en: '%', bm: '%' },
+    Shares: { en: 'Shares', bm: 'Bahagian' },
+    'By Item': { en: 'By Item', bm: 'Ikut Item' },
+  };
+
   return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
+    <div
+      className="fixed inset-0 z-50 bg-on-background/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onCancel();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${group.name} · ${t(lang, 'split_bill_title')}`}
+        className="w-full max-w-2xl glass-card bg-surface-container-lowest/98 rounded-t-3xl sm:rounded-2xl shadow-2xl p-5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 max-h-[85dvh] overflow-y-auto sheet-enter min-w-0"
+      >
+        <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-1.5 sm:hidden" />
+
+        {/* Header */}
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-bold text-on-surface truncate">
+              {group.name} · {t(lang, 'split_bill_title')}
+            </h1>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary mt-0.5">
+              <Users size={13} />
+              <span>
+                {group.members.length} {lang === 'en' ? 'members' : 'ahli'}
+              </span>
+            </span>
+          </div>
           <button
             type="button"
+            aria-label={lang === 'bm' ? 'Tutup' : 'Close'}
             onClick={onCancel}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-container-lowest/80 border border-outline-variant/40 text-sm font-semibold text-on-surface hover:bg-surface-container/60 transition-all min-h-[42px]"
+            className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low hover:bg-surface-container flex items-center justify-center text-on-surface-variant shrink-0"
           >
-            <ArrowLeft size={16} className="text-primary" />
-            <span>
-              {t(lang, 'back_to_group')} {group.name}
-            </span>
+            <X size={18} />
           </button>
-          <h1 className="text-[24px] sm:text-[28px] leading-9 font-bold text-on-surface tracking-[-0.015em]">
-            {group.name} · {t(lang, 'split_bill_title')}
-          </h1>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-fixed px-3.5 py-1 text-xs font-semibold text-on-primary-fixed-variant">
-            <Users size={15} className="text-primary" />
-            {group.members.length} {lang === 'en' ? 'Members' : 'Ahli'}
-          </span>
         </div>
-      </div>
 
-      {/* 4-Step Progress Bar */}
-      <div className="rounded-xl bg-surface-container-lowest/80 backdrop-blur-md p-4 border border-outline-variant/30 shadow-sm">
-        <div className="grid grid-cols-4 gap-2">
-          {stepsMeta.map((item, idx) => {
-            const isDone = step > item.num;
-            const isActive = step === item.num;
-            return (
-              <button
-                key={item.num}
-                type="button"
-                onClick={() => {
-                  if (item.num > 1 && subtotal <= 0) {
-                    handleStep1Next();
-                    return;
-                  }
-                  setStep(item.num);
-                }}
-                className="flex items-center gap-2.5 text-left group"
-              >
-                <div
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-all ${
-                    isDone
-                      ? 'bg-success text-on-primary'
-                      : isActive
-                        ? 'bg-primary text-on-primary shadow-sm ring-4 ring-primary-fixed/50'
-                        : 'bg-surface-container text-on-surface-variant group-hover:bg-surface-container-high'
-                  }`}
+        {/* 4-Step Progress Bar */}
+        <div className="rounded-2xl bg-surface-container-low/80 p-3 border border-outline-variant/30">
+          <div className="grid grid-cols-4 gap-1.5">
+            {stepsMeta.map((item) => {
+              const isDone = step > item.num;
+              const isActive = step === item.num;
+              return (
+                <button
+                  key={item.num}
+                  type="button"
+                  onClick={() => {
+                    if (item.num > 1 && subtotal <= 0) {
+                      handleStep1Next();
+                      return;
+                    }
+                    setStep(item.num);
+                  }}
+                  className="flex flex-col sm:flex-row items-center gap-1.5 min-h-[44px] text-center sm:text-left group min-w-0"
                 >
-                  {isDone ? <Check size={16} /> : item.num}
-                </div>
-                <div className="hidden sm:flex flex-col">
-                  <span
-                    className={`text-[11px] font-medium ${
+                  <div
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-all ${
                       isDone
-                        ? 'text-success'
+                        ? 'bg-success text-on-primary'
                         : isActive
-                          ? 'text-primary'
-                          : 'text-on-surface-variant'
+                          ? 'bg-primary text-on-primary shadow-sm ring-2 ring-primary-fixed/60'
+                          : 'bg-surface-container text-on-surface-variant'
                     }`}
                   >
-                    Step {item.num}
-                  </span>
+                    {isDone ? <Check size={14} /> : item.num}
+                  </div>
                   <span
-                    className={`text-xs font-semibold ${
-                      isActive ? 'text-primary' : 'text-on-surface'
+                    className={`text-[11px] sm:text-xs font-semibold truncate max-w-full ${
+                      isActive ? 'text-primary' : 'text-on-surface-variant'
                     }`}
                   >
                     {item.label}
                   </span>
-                </div>
-                {idx < 3 && (
-                  <div
-                    className={`hidden md:block flex-1 h-0.5 rounded-full ml-1 ${
-                      isDone
-                        ? 'bg-success/40'
-                        : isActive
-                          ? 'bg-primary/40'
-                          : 'bg-outline-variant/40'
-                    }`}
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Step 1: Details */}
-      {step === 1 && (
-        <section className="glass-card rounded-2xl p-6 max-w-2xl w-full mx-auto flex flex-col gap-5">
-          <h2 className="text-[20px] font-semibold text-on-surface">
-            {lang === 'en' ? '1. Bill Details' : '1. Butiran Bil'}
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold text-on-surface-variant" htmlFor="bill-title">
-                {t(lang, 'description')}
-              </label>
-              <input
-                id="bill-title"
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={lang === 'bm' ? 'cth. Makan Malam Tomyam' : 'e.g. Tomyam Dinner'}
-                className="w-full min-h-[44px] px-4 rounded-xl bg-surface-container-lowest border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold text-on-surface-variant" htmlFor="bill-date">
-                {t(lang, 'date')}
-              </label>
-              <input
-                id="bill-date"
-                type="date"
-                value={billDateKey}
-                onChange={(e) => setBillDateKey(e.target.value)}
-                className="w-full min-h-[44px] px-4 rounded-xl bg-surface-container-lowest border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold text-on-surface-variant" htmlFor="bill-subtotal">
-              Subtotal (RM)
-            </label>
-            <div className="relative flex items-center">
-              <span className="absolute left-4 text-sm font-bold text-on-surface-variant select-none">
-                RM
-              </span>
-              <input
-                ref={subtotalInputRef}
-                id="bill-subtotal"
-                type="text"
-                inputMode="decimal"
-                autoFocus
-                value={subtotalInput}
-                onChange={(e) => {
-                  setStep1Error(null);
-                  setSubtotalInput(sanitizeDecimalDraft(e.target.value));
-                }}
-                placeholder="0.00"
-                className="w-full min-h-[46px] pl-12 pr-4 rounded-xl bg-surface-container-lowest border border-outline-variant text-lg font-bold tabular-nums text-on-surface placeholder:text-outline/50 focus:outline-none focus:border-primary"
-              />
-            </div>
-            {step1Error && (
-              <p role="alert" className="text-xs font-semibold text-danger mt-1">
-                {step1Error}
-              </p>
-            )}
-          </div>
-
-          <div className="flex justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onCancel}
-              className="min-h-[44px] px-5 rounded-xl border border-outline-variant text-sm font-semibold text-on-surface-variant hover:bg-surface-container"
-            >
-              {lang === 'en' ? 'Cancel' : 'Batal'}
-            </button>
-            <button
-              type="button"
-              onClick={handleStep1Next}
-              className="min-h-[44px] px-6 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
-            >
-              {lang === 'en' ? 'Next: Paid By' : 'Seterusnya: Dibayar Oleh'}
-            </button>
-          </div>
-        </section>
-      )}
-
-      {/* Step 2: Paid By */}
-      {step === 2 && (
-        <section className="glass-card rounded-2xl p-6 max-w-2xl w-full mx-auto flex flex-col gap-5">
-          <h2 className="text-[20px] font-semibold text-on-surface">
-            {lang === 'en' ? '2. Who paid for this bill?' : '2. Siapa yang membayar bil ini?'}
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {group.members.map((m) => {
-              const selected = payerId === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setPayerId(m.id)}
-                  className={`p-4 rounded-xl border flex items-center gap-3 text-left transition-all ${
-                    selected
-                      ? 'bg-primary-fixed/40 border-primary shadow-sm'
-                      : 'bg-surface-container-lowest/80 border-outline-variant/40 hover:bg-surface-container-low'
-                  }`}
-                >
-                  <div
-                    className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold shrink-0 ${m.avatarClass}`}
-                  >
-                    {m.initials}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-on-surface truncate">{m.name}</p>
-                    <p className="text-xs text-on-surface-variant tabular-nums truncate">
-                      {m.phone || (lang === 'bm' ? 'Tiada no. telefon' : 'No phone added')}
-                    </p>
-                  </div>
-                  {selected && <CheckCircle2 size={18} className="text-primary shrink-0" />}
                 </button>
               );
             })}
           </div>
-          <div className="flex justify-between pt-2">
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="min-h-[44px] px-5 rounded-xl border border-primary text-primary text-sm font-semibold hover:bg-surface-container/60"
-            >
-              {t(lang, 'back')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setStep(3)}
-              className="min-h-[44px] px-6 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
-            >
-              {lang === 'en' ? 'Next: Split & Charges' : 'Seterusnya: Bahagi & Caj'}
-            </button>
-          </div>
-        </section>
-      )}
+        </div>
 
-      {/* Step 3: Split & Malaysian Charges Editor */}
-      {step === 3 && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-5 flex flex-col gap-6">
-            <section className="glass-card rounded-xl p-6">
-              <div className="flex items-start justify-between gap-4 mb-4">
-                <div>
-                  <h2 className="text-[18px] leading-6 font-semibold text-on-surface">
-                    {title || (lang === 'bm' ? 'Bil Kongsi' : 'Shared Bill')}
-                  </h2>
-                  <p className="text-xs text-on-surface-variant mt-0.5">
-                    {lang === 'en' ? 'Paid by' : 'Dibayar oleh'} {payer?.name} · {billDateKey}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="text-xs font-semibold text-primary hover:underline whitespace-nowrap"
-                >
-                  {lang === 'en' ? 'Edit' : 'Ubah'}
-                </button>
+        {/* Step 1: Details */}
+        {step === 1 && (
+          <div className="flex flex-col gap-4">
+            <h2 className="text-base font-bold text-on-surface">
+              {lang === 'en' ? '1. Bill Details' : '1. Butiran Bil'}
+            </h2>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-on-surface-variant" htmlFor="bill-subtotal">
+                {lang === 'bm' ? 'Jumlah Subjumlah (RM)' : 'Subtotal (RM)'}
+              </label>
+              <div className="relative flex items-center">
+                <span className="absolute left-4 text-sm font-bold text-on-surface-variant select-none">
+                  RM
+                </span>
+                <input
+                  ref={subtotalInputRef}
+                  id="bill-subtotal"
+                  type="text"
+                  inputMode="decimal"
+                  autoFocus
+                  value={subtotalInput}
+                  onChange={(e) => {
+                    setStep1Error(null);
+                    setSubtotalInput(sanitizeDecimalDraft(e.target.value));
+                  }}
+                  placeholder="0.00"
+                  className="w-full min-h-[48px] pl-12 pr-4 rounded-xl bg-surface-container-low border border-outline-variant text-xl font-bold tabular-nums text-on-surface placeholder:text-outline/50 focus:outline-none focus:border-primary"
+                />
               </div>
-              <div className="flex items-center justify-between pt-4 border-t border-outline-variant/30">
-                <span className="text-sm text-on-surface-variant">Subtotal</span>
-                <span className="text-[18px] font-semibold text-on-surface tabular-nums">
-                  {formatRM(subtotal)}
+              {step1Error && (
+                <p role="alert" className="text-xs font-semibold text-danger mt-0.5">
+                  {step1Error}
+                </p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-semibold text-on-surface-variant" htmlFor="bill-title">
+                  {t(lang, 'description')}
+                </label>
+                <input
+                  id="bill-title"
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={lang === 'bm' ? 'cth. Makan Malam Tomyam' : 'e.g. Tomyam Dinner'}
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm text-on-surface focus:outline-none focus:border-primary"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-semibold text-on-surface-variant" htmlFor="bill-date">
+                  {t(lang, 'date')}
+                </label>
+                <input
+                  id="bill-date"
+                  type="date"
+                  value={billDateKey}
+                  onChange={(e) => setBillDateKey(e.target.value)}
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm text-on-surface focus:outline-none focus:border-primary"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={onCancel}
+                className="min-h-[48px] px-5 rounded-xl border border-outline-variant text-sm font-semibold text-on-surface-variant hover:bg-surface-container"
+              >
+                {lang === 'en' ? 'Cancel' : 'Batal'}
+              </button>
+              <button
+                type="button"
+                onClick={handleStep1Next}
+                className="flex-1 min-h-[48px] px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container inline-flex items-center justify-center gap-1.5"
+              >
+                <span>{lang === 'en' ? 'Next: Paid By' : 'Seterusnya: Dibayar Oleh'}</span>
+                <ArrowRight size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 2: Paid By */}
+        {step === 2 && (
+          <div className="flex flex-col gap-4">
+            <h2 className="text-base font-bold text-on-surface">
+              {lang === 'en' ? '2. Who paid for this bill?' : '2. Siapa yang membayar bil ini?'}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {group.members.map((m) => {
+                const selected = payerId === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setPayerId(m.id)}
+                    className={`min-h-[60px] p-3.5 rounded-2xl border flex items-center gap-3 text-left transition-all min-w-0 ${
+                      selected
+                        ? 'bg-primary-fixed/40 border-primary shadow-sm'
+                        : 'bg-surface-container-low/70 border-outline-variant/40 hover:bg-surface-container'
+                    }`}
+                  >
+                    <div
+                      className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold shrink-0 ${m.avatarClass}`}
+                    >
+                      {m.initials}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-on-surface truncate">{m.name}</p>
+                      <p className="text-xs text-on-surface-variant tabular-nums truncate">
+                        {m.phone || (lang === 'bm' ? 'Tiada no. telefon' : 'No phone added')}
+                      </p>
+                    </div>
+                    {selected && <CheckCircle2 size={18} className="text-primary shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="min-h-[48px] px-5 rounded-xl border border-primary text-primary text-sm font-semibold hover:bg-surface-container/60"
+              >
+                {t(lang, 'back')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setStep(3)}
+                className="flex-1 min-h-[48px] px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container inline-flex items-center justify-center gap-1.5"
+              >
+                <span>{lang === 'en' ? 'Next: Split & Charges' : 'Seterusnya: Bahagi & Caj'}</span>
+                <ArrowRight size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 3: Split & Malaysian Charges Editor */}
+        {step === 3 && (
+          <div className="flex flex-col gap-4">
+            {/* Charges Summary Box */}
+            <div className="rounded-2xl bg-surface-container-low/75 p-4 border border-outline-variant/30 flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-bold text-on-surface flex items-center gap-1.5">
+                  <SlidersHorizontal size={15} className="text-primary" />
+                  {t(lang, 'malaysian_charges')}
+                </span>
+                <span className="text-base font-bold text-primary tabular-nums">
+                  {formatRM(total)}
                 </span>
               </div>
-            </section>
 
-            <section className="glass-card rounded-xl p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-[18px] leading-6 font-semibold text-on-surface">
-                  {t(lang, 'malaysian_charges')}
-                </h2>
-                <SlidersHorizontal size={18} className="text-primary" />
-              </div>
+              <label className="flex items-center justify-between min-h-[40px] cursor-pointer text-sm">
+                <span className="flex items-center gap-2.5 text-on-surface">
+                  <input
+                    type="checkbox"
+                    checked={useServiceCharge}
+                    onChange={(e) => setUseServiceCharge(e.target.checked)}
+                    className="h-5 w-5 rounded border-outline text-primary cursor-pointer"
+                  />
+                  <span>{t(lang, 'service_charge')}</span>
+                </span>
+                <span className="font-semibold tabular-nums">{formatRM(serviceChargeAmt)}</span>
+              </label>
 
-              <div className="flex flex-col gap-3">
-                <label className="flex items-center justify-between min-h-[40px] cursor-pointer">
-                  <div className="flex items-center gap-2.5">
-                    <input
-                      type="checkbox"
-                      checked={useServiceCharge}
-                      onChange={(e) => setUseServiceCharge(e.target.checked)}
-                      className="h-5 w-5 rounded border-outline text-primary cursor-pointer"
-                    />
-                    <span className="text-sm text-on-surface">{t(lang, 'service_charge')}</span>
-                  </div>
-                  <span className="text-sm font-semibold text-on-surface tabular-nums">
-                    {formatRM(serviceChargeAmt)}
-                  </span>
-                </label>
+              <label className="flex items-center justify-between min-h-[40px] cursor-pointer text-sm">
+                <span className="flex items-center gap-2.5 text-on-surface">
+                  <input
+                    type="checkbox"
+                    checked={useSst}
+                    onChange={(e) => setUseSst(e.target.checked)}
+                    className="h-5 w-5 rounded border-outline text-primary cursor-pointer"
+                  />
+                  <span>{t(lang, 'sst_charge')}</span>
+                </span>
+                <span className="font-semibold tabular-nums">{formatRM(sstAmt)}</span>
+              </label>
 
-                <label className="flex items-center justify-between min-h-[40px] cursor-pointer">
-                  <div className="flex items-center gap-2.5">
-                    <input
-                      type="checkbox"
-                      checked={useSst}
-                      onChange={(e) => setUseSst(e.target.checked)}
-                      className="h-5 w-5 rounded border-outline text-primary cursor-pointer"
-                    />
-                    <span className="text-sm text-on-surface">{t(lang, 'sst_charge')}</span>
-                  </div>
-                  <span className="text-sm font-semibold text-on-surface tabular-nums">
-                    {formatRM(sstAmt)}
-                  </span>
-                </label>
+              <label className="flex items-center justify-between min-h-[40px] cursor-pointer text-sm">
+                <span className="flex items-center gap-2.5 text-on-surface">
+                  <input
+                    type="checkbox"
+                    checked={useRounding}
+                    onChange={(e) => setUseRounding(e.target.checked)}
+                    className="h-5 w-5 rounded border-outline text-primary cursor-pointer"
+                  />
+                  <span>{t(lang, 'cash_rounding')}</span>
+                </span>
+                <span className="font-semibold text-success tabular-nums">
+                  {roundingDiff < 0 ? `-${formatRM(Math.abs(roundingDiff))}` : formatRM(roundingDiff)}
+                </span>
+              </label>
+            </div>
 
-                <label className="flex items-center justify-between min-h-[40px] cursor-pointer">
-                  <div className="flex items-center gap-2.5">
-                    <input
-                      type="checkbox"
-                      checked={useRounding}
-                      onChange={(e) => setUseRounding(e.target.checked)}
-                      className="h-5 w-5 rounded border-outline text-primary cursor-pointer"
-                    />
-                    <span className="text-sm text-on-surface">{t(lang, 'cash_rounding')}</span>
-                  </div>
-                  <span className="text-sm font-semibold text-success tabular-nums">
-                    {roundingDiff < 0
-                      ? `-${formatRM(Math.abs(roundingDiff))}`
-                      : formatRM(roundingDiff)}
-                  </span>
-                </label>
-
-                <div className="flex items-center justify-between pt-4 border-t border-outline-variant/30">
-                  <span className="text-[18px] font-semibold text-on-surface">Total</span>
-                  <span className="text-[22px] font-semibold text-primary tabular-nums">
-                    {formatRM(total)}
-                  </span>
-                </div>
-              </div>
-            </section>
-          </div>
-
-          <div className="lg:col-span-7">
-            <section className="glass-card rounded-xl p-6 flex flex-col gap-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-[18px] leading-6 font-semibold text-on-surface">
-                  {t(lang, 'split_method')}
-                </h2>
+            {/* Split Method Selector */}
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-on-surface">{t(lang, 'split_method')}</h2>
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold ${
-                    isBalanced
-                      ? 'bg-success/15 text-success'
-                      : 'bg-error-container text-danger'
+                  className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${
+                    isBalanced ? 'bg-success/15 text-success' : 'bg-error-container text-danger'
                   }`}
                 >
                   {isBalanced ? t(lang, 'balanced') : t(lang, 'unbalanced')}
                 </span>
               </div>
 
-              <div role="tablist" aria-label="Split Method" className="flex flex-wrap gap-2">
+              <div role="tablist" aria-label={t(lang, 'split_method')} className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5">
                 {(['Equal', 'Exact', '%', 'Shares', 'By Item'] as SplitMethod[]).map((method) => {
                   const active = splitMethod === method;
                   return (
@@ -610,20 +573,20 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                       role="tab"
                       aria-selected={active}
                       onClick={() => setSplitMethod(method)}
-                      className={`rounded-full px-4 py-1.5 text-xs font-semibold min-h-[40px] transition-all whitespace-nowrap ${
+                      className={`rounded-full px-3.5 py-2 text-xs font-semibold min-h-[44px] transition-all whitespace-nowrap shrink-0 ${
                         active
                           ? 'bg-primary text-on-primary shadow-sm'
                           : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
                       }`}
                     >
-                      {method}
+                      {lang === 'bm' ? splitMethodLabels[method].bm : splitMethodLabels[method].en}
                     </button>
                   );
                 })}
               </div>
 
               {splitMethod === 'By Item' && (
-                <div className="rounded-xl bg-surface-container-low/60 p-4 border border-outline-variant/40 flex flex-col gap-3">
+                <div className="rounded-xl bg-surface-container-low/60 p-3.5 border border-outline-variant/40 flex flex-col gap-3">
                   <div className="flex flex-wrap gap-2">
                     <input
                       type="text"
@@ -633,10 +596,10 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                         setNewItemName(e.target.value);
                       }}
                       placeholder={lang === 'en' ? 'Item name (e.g. Teh Tarik)' : 'Nama item'}
-                      className="flex-1 min-w-[140px] min-h-[38px] px-3 rounded-lg bg-surface-container-lowest border border-outline-variant text-xs"
+                      className="flex-1 min-w-[140px] min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-base sm:text-sm"
                     />
                     <div className="relative flex items-center">
-                      <span className="absolute left-2.5 text-[11px] font-bold text-on-surface-variant">
+                      <span className="absolute left-3 text-xs font-bold text-on-surface-variant">
                         RM
                       </span>
                       <input
@@ -648,7 +611,7 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                           setNewItemAmount(sanitizeDecimalDraft(e.target.value));
                         }}
                         placeholder="0.00"
-                        className="w-28 min-h-[38px] pl-9 pr-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-xs tabular-nums"
+                        className="w-28 min-h-[44px] pl-9 pr-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant text-base sm:text-sm tabular-nums"
                       />
                     </div>
                     <button
@@ -656,7 +619,10 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                       onClick={() => {
                         const check = validateAmountInput(newItemAmount, lang);
                         if (!newItemName.trim() || !check.valid) {
-                          setItemError(check.error || (lang === 'bm' ? 'Masukkan nama & jumlah.' : 'Enter item name and amount.'));
+                          setItemError(
+                            check.error ||
+                              (lang === 'bm' ? 'Masukkan nama & jumlah.' : 'Enter item name and amount.'),
+                          );
                           return;
                         }
                         setBillItems((prev) => [
@@ -671,7 +637,7 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                         setNewItemName('');
                         setNewItemAmount('');
                       }}
-                      className="min-h-[38px] px-3 rounded-lg bg-primary text-on-primary text-xs font-semibold"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold"
                     >
                       + {t(lang, 'add')}
                     </button>
@@ -681,7 +647,7 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                     {billItems.map((item) => (
                       <div
                         key={item.id}
-                        className="p-2.5 rounded-lg bg-surface-container-lowest/80 flex flex-col gap-2"
+                        className="p-3 rounded-xl bg-surface-container-lowest/80 flex flex-col gap-2"
                       >
                         <div className="flex items-center justify-between text-xs font-semibold">
                           <span>{item.name}</span>
@@ -705,7 +671,7 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                                     }),
                                   );
                                 }}
-                                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                                className={`min-h-[36px] px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
                                   checked
                                     ? 'bg-primary text-on-primary'
                                     : 'bg-surface-container text-on-surface-variant'
@@ -722,40 +688,40 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                 </div>
               )}
 
-              <div className="flex flex-col gap-2.5">
+              <div className="flex flex-col gap-2">
                 {group.members.map((m) => {
                   const share = memberShares[m.id] ?? { amount: 0, subtitle: '' };
                   const isPayer = m.id === payer?.id;
                   return (
                     <div
                       key={m.id}
-                      className="flex items-center justify-between gap-4 rounded-xl bg-surface-container-low/70 p-4 min-h-[64px]"
+                      className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 rounded-2xl bg-surface-container-low/75 p-3.5 min-w-0"
                     >
-                      <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
                         <div
-                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${m.avatarClass}`}
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${m.avatarClass}`}
                         >
                           {m.initials}
                         </div>
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
                             <span className="text-sm font-semibold text-on-surface truncate">
                               {m.name}
                             </span>
                             {isPayer && (
-                              <span className="rounded-full bg-secondary-fixed px-2 py-0.5 text-[11px] font-medium text-on-secondary-fixed-variant">
+                              <span className="rounded-full bg-secondary-fixed px-2 py-0.5 text-[10px] font-semibold text-on-secondary-fixed-variant shrink-0">
                                 {lang === 'en' ? 'Payer' : 'Pembayar'}
                               </span>
                             )}
                           </div>
-                          <p className="text-xs text-on-surface-variant">{share.subtitle}</p>
+                          <p className="text-xs text-on-surface-variant truncate">{share.subtitle}</p>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0 ml-auto">
                         {splitMethod === 'Exact' && (
                           <div className="relative flex items-center">
-                            <span className="absolute left-2 text-[11px] font-bold text-on-surface-variant">
+                            <span className="absolute left-2.5 text-xs font-bold text-on-surface-variant">
                               RM
                             </span>
                             <input
@@ -769,7 +735,7 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                                   [m.id]: sanitizeDecimalDraft(e.target.value),
                                 }))
                               }
-                              className="w-28 min-h-[38px] pl-8 pr-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-right text-sm font-semibold tabular-nums"
+                              className="w-28 min-h-[44px] pl-9 pr-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant text-right text-base sm:text-sm font-semibold tabular-nums"
                             />
                           </div>
                         )}
@@ -785,7 +751,7 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                                 [m.id]: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
                               }))
                             }
-                            className="w-20 min-h-[38px] px-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-right text-sm font-semibold tabular-nums"
+                            className="w-20 min-h-[44px] px-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant text-right text-base sm:text-sm font-semibold tabular-nums"
                           />
                         )}
                         {splitMethod === 'Shares' && (
@@ -798,11 +764,11 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                                   [m.id]: Math.max(0, (prev[m.id] ?? 1) - 1),
                                 }))
                               }
-                              className="w-8 h-8 rounded-lg bg-surface-container-lowest border border-outline-variant text-sm font-bold"
+                              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-surface-container-lowest border border-outline-variant text-base font-bold"
                             >
                               -
                             </button>
-                            <span className="w-7 text-center text-sm font-semibold tabular-nums">
+                            <span className="w-8 text-center text-sm font-semibold tabular-nums">
                               {shares[m.id] ?? 1}x
                             </span>
                             <button
@@ -813,13 +779,13 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                                   [m.id]: (prev[m.id] ?? 1) + 1,
                                 }))
                               }
-                              className="w-8 h-8 rounded-lg bg-surface-container-lowest border border-outline-variant text-sm font-bold"
+                              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-surface-container-lowest border border-outline-variant text-base font-bold"
                             >
                               +
                             </button>
                           </div>
                         )}
-                        <span className="text-[18px] font-semibold text-on-surface tabular-nums whitespace-nowrap">
+                        <span className="text-base font-bold text-on-surface tabular-nums whitespace-nowrap">
                           {formatRM(share.amount)}
                         </span>
                       </div>
@@ -827,87 +793,86 @@ export const SplitBillWizard: React.FC<SplitBillWizardProps> = ({
                   );
                 })}
               </div>
-
-              <div className="flex items-center justify-between gap-4 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setStep(2)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-surface-container-lowest border border-primary text-primary px-6 py-2 text-sm font-semibold min-h-[44px] hover:bg-surface-container/60"
-                >
-                  {t(lang, 'back')}
-                </button>
-                <button
-                  type="button"
-                  disabled={!isBalanced}
-                  onClick={() => setStep(4)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary text-on-primary px-8 py-2 text-sm font-semibold min-h-[44px] shadow-sm hover:bg-primary-container disabled:opacity-50"
-                >
-                  <span>{t(lang, 'review_and_save')}</span>
-                  <ArrowRight size={16} />
-                </button>
-              </div>
-            </section>
-          </div>
-        </div>
-      )}
-
-      {/* Step 4: Review & Confirm */}
-      {step === 4 && payer && (
-        <section className="glass-card rounded-2xl p-6 max-w-2xl w-full mx-auto flex flex-col gap-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-[22px] font-bold text-on-surface">
-                {title || (lang === 'bm' ? 'Bil Kongsi' : 'Shared Bill')}
-              </h2>
-              <p className="text-sm text-on-surface-variant">
-                {lang === 'en' ? 'Paid by' : 'Dibayar oleh'} {payer.name} · {billDateKey} ·{' '}
-                {lang === 'en' ? 'Total' : 'Jumlah'}:{' '}
-                <strong className="text-primary tabular-nums">{formatRM(total)}</strong>
-              </p>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-3 py-1 text-xs font-semibold text-success">
-              <CheckCircle2 size={14} />
-              {t(lang, 'balanced')}
-            </span>
-          </div>
 
-          <div className="divide-y divide-outline-variant/30 rounded-xl bg-surface-container-low/60 p-4">
-            {group.members.map((m) => (
-              <div key={m.id} className="py-2.5 flex items-center justify-between text-sm">
-                <span className="font-semibold text-on-surface">
-                  {m.name}{' '}
-                  {m.id === payer.id
-                    ? lang === 'en'
-                      ? '(Payer)'
-                      : '(Pembayar)'
-                    : `→ ${payer.name}`}
-                </span>
-                <span className="font-bold tabular-nums text-on-surface">
-                  {formatRM(memberShares[m.id]?.amount ?? 0)}
-                </span>
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setStep(2)}
+                className="min-h-[48px] px-5 rounded-xl border border-primary text-primary text-sm font-semibold hover:bg-surface-container/60"
+              >
+                {t(lang, 'back')}
+              </button>
+              <button
+                type="button"
+                disabled={!isBalanced}
+                onClick={() => setStep(4)}
+                className="flex-1 min-h-[48px] px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold shadow-sm hover:bg-primary-container disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
+              >
+                <span>{t(lang, 'review_and_save')}</span>
+                <ArrowRight size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 4: Review & Confirm */}
+        {step === 4 && payer && (
+          <div className="flex flex-col gap-4">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="text-lg font-bold text-on-surface truncate">
+                  {title || (lang === 'bm' ? 'Bil Kongsi' : 'Shared Bill')}
+                </h2>
+                <p className="text-sm text-on-surface-variant">
+                  {lang === 'en' ? 'Paid by' : 'Dibayar oleh'} {payer.name} · {billDateKey} ·{' '}
+                  <strong className="text-primary tabular-nums">{formatRM(total)}</strong>
+                </p>
               </div>
-            ))}
-          </div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-3 py-1 text-xs font-semibold text-success shrink-0">
+                <CheckCircle2 size={14} />
+                {t(lang, 'balanced')}
+              </span>
+            </div>
 
-          <div className="flex justify-between gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setStep(3)}
-              className="min-h-[44px] px-5 rounded-xl border border-primary text-primary text-sm font-semibold hover:bg-surface-container/60"
-            >
-              {t(lang, 'back')}
-            </button>
-            <button
-              type="button"
-              onClick={handleConfirmSave}
-              className="min-h-[44px] px-6 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container shadow-sm flex items-center gap-2"
-            >
-              <CheckCircle2 size={16} />
-              <span>{lang === 'en' ? 'Save Split Bill' : 'Simpan Bil Kongsi'}</span>
-            </button>
+            <div className="divide-y divide-outline-variant/30 rounded-2xl bg-surface-container-low/65 p-4">
+              {group.members.map((m) => (
+                <div key={m.id} className="py-2.5 flex items-center justify-between gap-2 text-sm">
+                  <span className="font-semibold text-on-surface truncate">
+                    {m.name}{' '}
+                    {m.id === payer.id
+                      ? lang === 'en'
+                        ? '(Payer)'
+                        : '(Pembayar)'
+                      : `→ ${payer.name}`}
+                  </span>
+                  <span className="font-bold tabular-nums text-on-surface shrink-0">
+                    {formatRM(memberShares[m.id]?.amount ?? 0)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setStep(3)}
+                className="min-h-[48px] px-5 rounded-xl border border-primary text-primary text-sm font-semibold hover:bg-surface-container/60"
+              >
+                {t(lang, 'back')}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmSave}
+                className="flex-1 min-h-[48px] px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container shadow-sm inline-flex items-center justify-center gap-2"
+              >
+                <CheckCircle2 size={17} />
+                <span>{lang === 'en' ? 'Save Split Bill' : 'Simpan Bil Kongsi'}</span>
+              </button>
+            </div>
           </div>
-        </section>
-      )}
-    </>
+        )}
+      </div>
+    </div>
   );
 };

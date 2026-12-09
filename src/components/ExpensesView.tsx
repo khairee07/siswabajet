@@ -1,14 +1,15 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Download,
   FileSpreadsheet,
   Filter,
   Pencil,
   Plus,
   Receipt,
-  RotateCcw,
   Search,
   Trash2,
+  X,
 } from 'lucide-react';
 import { t, translateCategory } from '../i18n';
 import {
@@ -18,6 +19,7 @@ import {
   formatCycleLabel,
   formatGroupDateHeading,
   formatRM,
+  formatShortDate,
   getMalaysiaDateParts,
   isDateInCycle,
   normalizeCategoryName,
@@ -38,6 +40,7 @@ interface ExpensesViewProps {
   cycleRange: BudgetCycleRange;
   isPastMonth?: boolean;
   hasPeriodRecords?: boolean;
+  isLoading?: boolean;
   onBackToCurrentMonth?: () => void;
   onEditExpense: (expense: Expense) => void;
   onDeleteExpense: (expense: Expense) => void;
@@ -51,9 +54,7 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
   categories,
   selectedMonthKey,
   cycleRange,
-  isPastMonth = false,
-  hasPeriodRecords = true,
-  onBackToCurrentMonth,
+  isLoading = false,
   onEditExpense,
   onDeleteExpense,
   onOpenQuickAdd,
@@ -71,6 +72,7 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
   const [minAmount, setMinAmount] = useState('');
   const [maxAmount, setMaxAmount] = useState('');
   const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const [confirmDeleteExp, setConfirmDeleteExp] = useState<Expense | null>(null);
 
   // Mobile touch swipe-to-delete state
   const [swipeState, setSwipeState] = useState<{ id: string; offsetX: number } | null>(null);
@@ -175,28 +177,31 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
     cycleRange.paydayDay,
     lang,
   );
-  const isEmptyPastPeriod = periodMode === 'month' && isPastMonth && !hasPeriodRecords;
-  const backToCurrentLabel =
-    cycleRange.mode === 'payday'
-      ? lang === 'bm'
-        ? 'Kembali ke kitaran ini'
-        : 'Back to this cycle'
-      : lang === 'bm'
-        ? 'Kembali ke Bulan Ini'
-        : 'Back to This Month';
+
+  const periodOptions: Array<{ id: PeriodMode; en: string; bm: string }> = [
+    {
+      id: 'month',
+      en: cycleRange.mode === 'payday' ? 'Cycle' : 'Month',
+      bm: cycleRange.mode === 'payday' ? 'Kitaran' : 'Bulan',
+    },
+    { id: 'week', en: 'Week', bm: 'Minggu' },
+    { id: 'day', en: 'Today', bm: 'Hari ini' },
+    { id: 'year', en: 'Year', bm: 'Tahun' },
+  ];
 
   return (
     <>
       {/* Header */}
-      <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-[28px] leading-9 tracking-[-0.015em] font-bold text-on-surface">
+      <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
+        <div className="min-w-0">
+          <h1 className="text-[24px] sm:text-[28px] leading-tight tracking-[-0.015em] font-bold text-on-surface">
             {t(lang, 'all_expenses')}
           </h1>
-          <p className="text-sm text-on-surface-variant mt-1 tabular-nums">
+          <p className="text-sm text-on-surface-variant mt-0.5 tabular-nums break-words">
+            {monthLabel} ·{' '}
             {lang === 'en'
-              ? `${filtered.length} transactions · Total ${formatRM(filteredTotal)}`
-              : `${filtered.length} transaksi · Jumlah ${formatRM(filteredTotal)}`}
+              ? `${filtered.length} items · ${formatRM(filteredTotal)}`
+              : `${filtered.length} rekod · ${formatRM(filteredTotal)}`}
           </p>
         </div>
 
@@ -213,10 +218,10 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
                 { lang, categories },
               )
             }
-            className="min-h-[42px] px-3.5 rounded-xl glass-card text-on-surface text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-surface-container-lowest active:scale-[0.98] transition-all disabled:opacity-45"
+            className="min-h-[44px] px-3.5 rounded-xl glass-card text-on-surface text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-surface-container-lowest active:scale-[0.98] transition-all disabled:opacity-45"
           >
             <FileSpreadsheet size={15} className="text-primary" />
-            <span>{lang === 'bm' ? 'Excel (.xlsx)' : 'Excel (.xlsx)'}</span>
+            <span>Excel</span>
           </button>
           <button
             type="button"
@@ -230,15 +235,15 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
                 { lang, categories },
               )
             }
-            className="min-h-[42px] px-3.5 rounded-xl glass-card text-on-surface text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-surface-container-lowest active:scale-[0.98] transition-all disabled:opacity-45"
+            className="min-h-[44px] px-3.5 rounded-xl glass-card text-on-surface text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-surface-container-lowest active:scale-[0.98] transition-all disabled:opacity-45"
           >
             <Download size={15} />
-            <span>{lang === 'bm' ? 'CSV' : 'CSV'}</span>
+            <span>CSV</span>
           </button>
           <button
             type="button"
             onClick={onOpenQuickAdd}
-            className="min-h-[42px] px-4 rounded-xl bg-primary text-on-primary text-sm font-semibold inline-flex items-center gap-1.5 shadow-sm hover:bg-primary-container active:scale-[0.98] transition-all"
+            className="min-h-[44px] px-4 rounded-xl bg-primary text-on-primary text-sm font-semibold inline-flex items-center gap-1.5 shadow-sm hover:bg-primary-container active:scale-[0.98] transition-all"
           >
             <Plus size={18} />
             <span>{t(lang, 'quick_add')}</span>
@@ -246,91 +251,79 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
         </div>
       </section>
 
-      {/* Period Selector + Search + Advanced Filter Toggle */}
-      <section className="glass-card rounded-2xl p-4 flex flex-col gap-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          {/* Period Tabs: Day / Week / Month (or Cycle) / Year */}
-          <div className="inline-flex p-1 rounded-xl bg-surface-container-low border border-outline-variant/40 gap-1 shrink-0">
-            {(
-              [
-                { id: 'day', en: 'Day', bm: 'Hari' },
-                { id: 'week', en: 'Week', bm: 'Minggu' },
-                {
-                  id: 'month',
-                  en: cycleRange.mode === 'payday' ? 'Cycle' : 'Month',
-                  bm: cycleRange.mode === 'payday' ? 'Kitaran' : 'Bulan',
-                },
-                { id: 'year', en: 'Year', bm: 'Tahun' },
-              ] as Array<{ id: PeriodMode; en: string; bm: string }>
-            ).map((p) => {
-              const active = periodMode === p.id;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setPeriodMode(p.id)}
-                  className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-all ${
-                    active
-                      ? 'bg-surface-container-lowest text-primary shadow-sm'
-                      : 'text-on-surface-variant hover:text-on-surface'
-                  }`}
-                >
-                  {lang === 'bm' ? p.bm : p.en}
-                </button>
-              );
-            })}
+      {/* Search + Single Horizontal Scrollable Filter Chip Row */}
+      <section className="glass-card rounded-2xl p-4 flex flex-col gap-3 min-w-0">
+        <div className="flex items-center gap-2 w-full min-w-0">
+          <div className="relative flex-1 min-w-0">
+            <Search size={16} className="text-outline absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t(lang, 'search_expenses')}
+              className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-surface-container-lowest border border-outline-variant/60 text-base sm:text-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
+            />
           </div>
-
-          <div className="flex items-center gap-2 flex-1 max-w-lg">
-            <div className="relative flex-1">
-              <Search size={16} className="text-outline absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t(lang, 'search_expenses')}
-                className="w-full min-h-[40px] pl-9 pr-3 rounded-xl bg-surface-container-lowest border border-outline-variant/60 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => setFiltersExpanded((v) => !v)}
-              className={`min-h-[40px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                filtersExpanded
-                  ? 'bg-primary text-on-primary border-primary'
-                  : 'bg-surface-container-lowest border-outline-variant/60 text-on-surface-variant'
-              }`}
-            >
-              <Filter size={14} />
-              <span>{lang === 'bm' ? 'Tapis' : 'Filters'}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            aria-label={lang === 'bm' ? 'Tapis lanjut' : 'More filters'}
+            onClick={() => setFiltersExpanded((v) => !v)}
+            className={`min-h-[44px] min-w-[44px] px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0 ${
+              filtersExpanded
+                ? 'bg-primary text-on-primary border-primary'
+                : 'bg-surface-container-lowest border-outline-variant/60 text-on-surface-variant'
+            }`}
+          >
+            <Filter size={15} />
+            <span className="hidden sm:inline">{lang === 'bm' ? 'Tapis' : 'Filters'}</span>
+          </button>
         </div>
 
-        {/* Category Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        {/* One Horizontally Scrollable Filter Chip Row (Date Range + Categories) */}
+        <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-0.5 -mx-1 px-1">
+          {periodOptions.map((p) => {
+            const active = periodMode === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPeriodMode(p.id)}
+                className={`min-h-[40px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border transition-all ${
+                  active
+                    ? 'bg-primary text-on-primary border-primary shadow-xs'
+                    : 'bg-surface-container-lowest border-outline-variant/60 text-on-surface-variant hover:bg-surface-container-low'
+                }`}
+              >
+                {lang === 'bm' ? p.bm : p.en}
+              </button>
+            );
+          })}
+
+          <span aria-hidden="true" className="h-5 w-px bg-outline-variant/50 shrink-0 mx-0.5" />
+
           <button
             type="button"
             onClick={() => setCategoryFilter('All')}
-            className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 ${
+            className={`min-h-[40px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 border transition-all ${
               categoryFilter === 'All'
-                ? 'bg-primary text-on-primary'
-                : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
+                ? 'bg-secondary-container text-on-secondary-fixed border-secondary-container'
+                : 'bg-surface-container-lowest border-outline-variant/60 text-on-surface-variant hover:bg-surface-container-low'
             }`}
           >
-            {lang === 'bm' ? 'Semua' : 'All'}
+            {lang === 'bm' ? 'Semua Kategori' : 'All Categories'}
           </button>
+
           {categories.map((cat) => {
             const active = categoryFilter === cat.name;
             return (
               <button
                 key={cat.id}
                 type="button"
-                onClick={() => setCategoryFilter(cat.name)}
-                className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
+                onClick={() => setCategoryFilter(active ? 'All' : cat.name)}
+                className={`min-h-[40px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 border transition-all ${
                   active
-                    ? 'bg-primary text-on-primary'
-                    : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
+                    ? 'bg-secondary-container text-on-secondary-fixed border-secondary-container shadow-xs'
+                    : 'bg-surface-container-lowest border-outline-variant/60 text-on-surface-variant hover:bg-surface-container-low'
                 }`}
               >
                 <CategoryIcon icon={cat.icon} size={13} />
@@ -344,13 +337,13 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
         {filtersExpanded && (
           <div className="pt-3 border-t border-outline-variant/30 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <div>
-              <label className="block text-[11px] font-semibold text-on-surface-variant mb-1">
+              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
                 {t(lang, 'payment_method')}
               </label>
               <select
                 value={paymentFilter}
                 onChange={(e) => setPaymentFilter(e.target.value)}
-                className="w-full min-h-[38px] px-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-xs"
+                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-base sm:text-sm"
               >
                 <option value="All">{lang === 'bm' ? 'Semua' : 'All'}</option>
                 {PAYMENT_METHODS.map((pm: PaymentMethod) => (
@@ -361,29 +354,29 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-on-surface-variant mb-1">
+              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
                 {lang === 'bm' ? 'Dari Tarikh' : 'From Date'}
               </label>
               <input
                 type="date"
                 value={dateFrom}
                 onChange={(e) => setDateFrom(e.target.value)}
-                className="w-full min-h-[38px] px-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-xs"
+                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-base sm:text-sm"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-on-surface-variant mb-1">
+              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
                 {lang === 'bm' ? 'Hingga Tarikh' : 'To Date'}
               </label>
               <input
                 type="date"
                 value={dateTo}
                 onChange={(e) => setDateTo(e.target.value)}
-                className="w-full min-h-[38px] px-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-xs"
+                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-base sm:text-sm"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-on-surface-variant mb-1">
+              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
                 Min (RM)
               </label>
               <input
@@ -393,11 +386,11 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
                 placeholder="0.00"
                 value={minAmount}
                 onChange={(e) => setMinAmount(e.target.value)}
-                className="w-full min-h-[38px] px-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-xs tabular-nums"
+                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-base sm:text-sm tabular-nums"
               />
             </div>
             <div>
-              <label className="block text-[11px] font-semibold text-on-surface-variant mb-1">
+              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
                 Max (RM)
               </label>
               <input
@@ -407,251 +400,303 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
                 placeholder="0.00"
                 value={maxAmount}
                 onChange={(e) => setMaxAmount(e.target.value)}
-                className="w-full min-h-[38px] px-2.5 rounded-lg bg-surface-container-lowest border border-outline-variant text-xs tabular-nums"
+                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-base sm:text-sm tabular-nums"
               />
             </div>
           </div>
         )}
       </section>
 
-      {/* Date-Grouped Transactions List */}
-      <section className="glass-card rounded-2xl p-4 md:p-6">
-        {grouped.length === 0 ? (
-          <div className="py-12 text-center flex flex-col items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-surface-container-low text-primary flex items-center justify-center">
-              <Receipt size={22} />
-            </div>
-            <div className="space-y-1 max-w-sm">
-              <p className="text-sm font-semibold text-on-surface">
-                {isEmptyPastPeriod && !hasActiveFilters
-                  ? lang === 'en'
-                    ? `No saved records for ${monthLabel}`
-                    : `Tiada rekod disimpan untuk ${monthLabel}`
-                  : expenses.length === 0
-                    ? lang === 'en'
-                      ? 'No expenses logged yet'
-                      : 'Tiada perbelanjaan direkodkan lagi'
-                    : hasActiveFilters
-                      ? lang === 'en'
-                        ? 'No matching expenses found'
-                        : 'Tiada perbelanjaan sepadan'
-                      : lang === 'en'
-                        ? 'No expenses in this period'
-                        : 'Tiada perbelanjaan dalam tempoh ini'}
-              </p>
-              <p className="text-xs text-on-surface-variant">
-                {isEmptyPastPeriod && !hasActiveFilters
-                  ? lang === 'en'
-                    ? 'There are no saved transactions for this previous period.'
-                    : 'Tiada transaksi yang disimpan untuk tempoh lepas ini.'
-                  : expenses.length === 0
-                    ? lang === 'en'
-                      ? 'Record DuitNow, TNG eWallet, or cash spending in seconds using Quick Add.'
-                      : 'Rekod perbelanjaan DuitNow, TNG eWallet, atau tunai dalam beberapa saat menggunakan Tambah Pantas.'
-                    : hasActiveFilters
-                      ? lang === 'en'
-                        ? 'Try clearing your search or category filters to see all transactions.'
-                        : 'Cuba kosongkan carian atau penapis kategori untuk melihat semua transaksi.'
-                      : lang === 'en'
-                        ? 'Switch period tabs above or add a new expense for this timeframe.'
-                        : 'Tukar tab tempoh di atas atau tambah perbelanjaan baharu untuk tempoh ini.'}
-              </p>
-            </div>
-            {isEmptyPastPeriod && !hasActiveFilters ? (
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {onBackToCurrentMonth && (
-                  <button
-                    type="button"
-                    onClick={onBackToCurrentMonth}
-                    className="min-h-[42px] px-4 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1.5"
-                  >
-                    <RotateCcw size={14} />
-                    <span>{backToCurrentLabel}</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onOpenQuickAdd}
-                  className="min-h-[42px] px-4 rounded-xl bg-surface-container-low border border-outline-variant/60 text-primary text-xs font-semibold hover:bg-surface-container inline-flex items-center gap-1.5"
-                >
-                  <Plus size={15} />
-                  <span>{t(lang, 'quick_add')}</span>
-                </button>
+      {/* Loading Skeleton or Stacked Date-Grouped Transaction Cards */}
+      {isLoading ? (
+        <section className="flex flex-col gap-3 animate-pulse">
+          {[1, 2, 3, 4].map((idx) => (
+            <div
+              key={idx}
+              className="glass-card rounded-2xl p-4 flex items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-3 flex-1">
+                <div className="w-10 h-10 rounded-xl bg-surface-container-high" />
+                <div className="space-y-2 flex-1">
+                  <div className="h-4 w-36 rounded bg-surface-container-high" />
+                  <div className="h-3 w-24 rounded bg-surface-container-low" />
+                </div>
               </div>
-            ) : expenses.length === 0 || !hasActiveFilters ? (
-              <button
-                type="button"
-                onClick={onOpenQuickAdd}
-                className="min-h-[40px] px-4 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1.5"
-              >
-                <Plus size={15} />
-                <span>{t(lang, 'quick_add')}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="min-h-[40px] px-4 rounded-xl bg-surface-container-low text-primary text-xs font-semibold hover:bg-surface-container"
-              >
-                {lang === 'en' ? 'Reset filters' : 'Tetap semula penapis'}
-              </button>
-            )}
+              <div className="h-4 w-16 rounded bg-surface-container-high" />
+            </div>
+          ))}
+        </section>
+      ) : grouped.length === 0 ? (
+        <section className="glass-card rounded-2xl py-12 px-5 text-center flex flex-col items-center gap-3">
+          <div className="w-12 h-12 rounded-2xl bg-surface-container-low text-primary flex items-center justify-center">
+            <Receipt size={22} />
           </div>
-        ) : (
-          <div className="flex flex-col gap-6">
-            {grouped.map(([dateKey, items]) => {
-              const daySum = items.reduce((acc, i) => acc + i.amount, 0);
-              return (
-                <div key={dateKey} className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between px-2 pb-1 border-b border-outline-variant/25 gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                      {formatGroupDateHeading(dateKey, today.dateKey, yesterdayKey, lang)}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className="sm:hidden text-[10px] text-outline">
-                        {lang === 'bm' ? 'Leret kiri untuk padam' : 'Swipe left to delete'}
-                      </span>
-                      <span className="text-xs font-bold text-on-surface tabular-nums">
-                        -{formatRM(daySum)}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="divide-y divide-outline-variant/20">
-                    {items.map((exp) => {
-                      const normalized = normalizeCategoryName(exp.category);
-                      const cat = categories.find((c) => c.name === normalized);
-                      const isSwiping = swipeState?.id === exp.id;
-                      const offsetX = isSwiping ? swipeState.offsetX : 0;
-                      const readyToDelete = offsetX <= -72;
-                      return (
-                        <div
-                          key={exp.id}
-                          className="relative overflow-hidden rounded-xl touch-pan-y"
-                        >
-                          {offsetX < 0 && (
-                            <div
-                              aria-hidden="true"
-                              className={`absolute inset-y-0 right-0 w-32 flex items-center justify-end pr-4 gap-1.5 text-white text-xs font-bold transition-colors ${
-                                readyToDelete ? 'bg-danger' : 'bg-danger/80'
-                              }`}
-                            >
-                              <Trash2 size={15} />
-                              <span>{lang === 'bm' ? 'Padam' : 'Delete'}</span>
-                            </div>
-                          )}
+          <div className="space-y-1 max-w-sm">
+            <p className="text-base font-bold text-on-surface">
+              {expenses.length === 0
+                ? lang === 'en'
+                  ? 'No expenses logged yet'
+                  : 'Tiada perbelanjaan direkodkan lagi'
+                : hasActiveFilters
+                  ? lang === 'en'
+                    ? 'No matching expenses found'
+                    : 'Tiada perbelanjaan sepadan'
+                  : lang === 'en'
+                    ? `No expenses in ${monthLabel}`
+                    : `Tiada perbelanjaan dalam ${monthLabel}`}
+            </p>
+            <p className="text-sm text-on-surface-variant">
+              {expenses.length === 0
+                ? lang === 'en'
+                  ? 'Record DuitNow, TNG eWallet, or cash spending in seconds using Add Expense.'
+                  : 'Rekod perbelanjaan DuitNow, TNG eWallet, atau tunai dalam beberapa saat.'
+                : hasActiveFilters
+                  ? lang === 'en'
+                    ? 'Try clearing your search or category filters to see all transactions.'
+                    : 'Cuba kosongkan carian atau penapis kategori untuk melihat semua transaksi.'
+                  : lang === 'en'
+                    ? 'Switch period chips above or add a new expense.'
+                    : 'Tukar penapis tempoh di atas atau tambah perbelanjaan baharu.'}
+            </p>
+          </div>
+          {hasActiveFilters ? (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="min-h-[44px] px-4 rounded-xl bg-surface-container-low text-primary text-sm font-semibold hover:bg-surface-container"
+            >
+              {lang === 'en' ? 'Reset filters' : 'Tetap semula penapis'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenQuickAdd}
+              className="min-h-[44px] px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container inline-flex items-center gap-1.5"
+            >
+              <Plus size={16} />
+              <span>{t(lang, 'quick_add')}</span>
+            </button>
+          )}
+        </section>
+      ) : (
+        <section className="flex flex-col gap-5 min-w-0">
+          {grouped.map(([dateKey, items]) => {
+            const daySum = items.reduce((acc, i) => acc + i.amount, 0);
+            return (
+              <div key={dateKey} className="flex flex-col gap-2.5 min-w-0">
+                {/* Sticky Day Header */}
+                <div className="sticky top-[calc(58px+env(safe-area-inset-top))] md:top-[58px] z-10 flex items-center justify-between px-3 py-2 rounded-xl bg-surface/92 backdrop-blur-md border border-outline-variant/25 shadow-2xs gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant truncate">
+                    {formatGroupDateHeading(dateKey, today.dateKey, yesterdayKey, lang)}
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold text-on-surface tabular-nums shrink-0">
+                    -{formatRM(daySum)}
+                  </span>
+                </div>
+
+                {/* Stacked Expense Cards */}
+                <div className="flex flex-col gap-2.5">
+                  {items.map((exp) => {
+                    const normalized = normalizeCategoryName(exp.category);
+                    const cat = categories.find((c) => c.name === normalized);
+                    const isSwiping = swipeState?.id === exp.id;
+                    const offsetX = isSwiping ? swipeState.offsetX : 0;
+                    const readyToDelete = offsetX <= -72;
+                    return (
+                      <div
+                        key={exp.id}
+                        className="relative overflow-hidden rounded-2xl touch-pan-y"
+                      >
+                        {offsetX < 0 && (
                           <div
-                            onTouchStart={(e) => {
-                              const touch = e.touches[0];
-                              if (!touch) return;
-                              touchGestureRef.current = {
-                                id: exp.id,
-                                startX: touch.clientX,
-                                startY: touch.clientY,
-                                direction: null,
-                              };
-                            }}
-                            onTouchMove={(e) => {
-                              const g = touchGestureRef.current;
-                              const touch = e.touches[0];
-                              if (!g || g.id !== exp.id || !touch) return;
-                              const dx = touch.clientX - g.startX;
-                              const dy = touch.clientY - g.startY;
-                              if (!g.direction) {
-                                if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
-                                  g.direction = 'vertical';
-                                  return;
-                                }
-                                if (dx < -10 && Math.abs(dx) > Math.abs(dy)) {
-                                  g.direction = 'horizontal';
-                                }
-                              }
-                              if (g.direction === 'horizontal') {
-                                const clamped = Math.max(-116, Math.min(0, dx));
-                                setSwipeState({ id: exp.id, offsetX: clamped });
-                              }
-                            }}
-                            onTouchEnd={() => {
-                              const g = touchGestureRef.current;
-                              touchGestureRef.current = null;
-                              if (
-                                g &&
-                                g.id === exp.id &&
-                                g.direction === 'horizontal' &&
-                                swipeState?.id === exp.id &&
-                                swipeState.offsetX <= -72
-                              ) {
-                                setSwipeState(null);
-                                onDeleteExpense(exp);
-                                return;
-                              }
-                              setSwipeState((prev) => (prev?.id === exp.id ? null : prev));
-                            }}
-                            onTouchCancel={() => {
-                              touchGestureRef.current = null;
-                              setSwipeState((prev) => (prev?.id === exp.id ? null : prev));
-                            }}
-                            style={{
-                              transform: offsetX !== 0 ? `translateX(${offsetX}px)` : undefined,
-                            }}
-                            className={`relative py-3 px-2 flex items-center justify-between gap-3 bg-surface-container-lowest/90 hover:bg-surface-container/35 rounded-xl ${
-                              isSwiping ? '' : 'transition-transform duration-200'
+                            aria-hidden="true"
+                            className={`absolute inset-y-0 right-0 w-32 flex items-center justify-end pr-4 gap-1.5 text-white text-xs font-bold transition-colors ${
+                              readyToDelete ? 'bg-danger' : 'bg-danger/80'
                             }`}
                           >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div
-                                className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-white"
-                                style={{ backgroundColor: cat?.color || '#00685f' }}
-                              >
-                                <CategoryIcon icon={cat?.icon || 'tag'} size={18} />
-                              </div>
-                              <div className="min-w-0">
-                                <p className="text-sm font-semibold text-on-surface truncate">
-                                  {exp.description}
-                                </p>
-                                <p className="text-xs text-on-surface-variant truncate">
-                                  {translateCategory(lang, normalized, cat?.nameBm)} ·{' '}
-                                  {exp.paymentMethod}
-                                  {exp.isOneOff
-                                    ? lang === 'en'
-                                      ? ' · One-off'
-                                      : ' · Sekali sahaja'
-                                    : ''}
-                                </p>
-                              </div>
+                            <Trash2 size={15} />
+                            <span>{lang === 'bm' ? 'Padam' : 'Delete'}</span>
+                          </div>
+                        )}
+                        <div
+                          onTouchStart={(e) => {
+                            const touch = e.touches[0];
+                            if (!touch) return;
+                            touchGestureRef.current = {
+                              id: exp.id,
+                              startX: touch.clientX,
+                              startY: touch.clientY,
+                              direction: null,
+                            };
+                          }}
+                          onTouchMove={(e) => {
+                            const g = touchGestureRef.current;
+                            const touch = e.touches[0];
+                            if (!g || g.id !== exp.id || !touch) return;
+                            const dx = touch.clientX - g.startX;
+                            const dy = touch.clientY - g.startY;
+                            if (!g.direction) {
+                              if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+                                g.direction = 'vertical';
+                                return;
+                              }
+                              if (dx < -10 && Math.abs(dx) > Math.abs(dy)) {
+                                g.direction = 'horizontal';
+                              }
+                            }
+                            if (g.direction === 'horizontal') {
+                              const clamped = Math.max(-116, Math.min(0, dx));
+                              setSwipeState({ id: exp.id, offsetX: clamped });
+                            }
+                          }}
+                          onTouchEnd={() => {
+                            const g = touchGestureRef.current;
+                            touchGestureRef.current = null;
+                            if (
+                              g &&
+                              g.id === exp.id &&
+                              g.direction === 'horizontal' &&
+                              swipeState?.id === exp.id &&
+                              swipeState.offsetX <= -72
+                            ) {
+                              setSwipeState(null);
+                              setConfirmDeleteExp(exp);
+                              return;
+                            }
+                            setSwipeState((prev) => (prev?.id === exp.id ? null : prev));
+                          }}
+                          onTouchCancel={() => {
+                            touchGestureRef.current = null;
+                            setSwipeState((prev) => (prev?.id === exp.id ? null : prev));
+                          }}
+                          style={{
+                            transform: offsetX !== 0 ? `translateX(${offsetX}px)` : undefined,
+                          }}
+                          className={`glass-card rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 min-w-0 ${
+                            isSwiping ? '' : 'transition-transform duration-200'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <div
+                              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-white"
+                              style={{ backgroundColor: cat?.color || '#00685f' }}
+                            >
+                              <CategoryIcon icon={cat?.icon || 'tag'} size={18} />
                             </div>
-
-                            <div className="flex items-center gap-2 shrink-0">
-                              <span className="text-sm font-semibold text-danger tabular-nums whitespace-nowrap mr-1">
-                                -{formatRM(exp.amount)}
-                              </span>
-                              <button
-                                type="button"
-                                aria-label={`Edit ${exp.description}`}
-                                onClick={() => onEditExpense(exp)}
-                                className="w-9 h-9 rounded-lg text-outline hover:text-primary hover:bg-primary-fixed/30 flex items-center justify-center transition-colors"
-                              >
-                                <Pencil size={15} />
-                              </button>
-                              <button
-                                type="button"
-                                aria-label={`Delete ${exp.description}`}
-                                onClick={() => onDeleteExpense(exp)}
-                                className="w-9 h-9 rounded-lg text-outline hover:text-danger hover:bg-error-container/50 flex items-center justify-center transition-colors"
-                              >
-                                <Trash2 size={15} />
-                              </button>
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-on-surface truncate">
+                                {exp.description}
+                              </p>
+                              <p className="text-xs text-on-surface-variant truncate">
+                                {translateCategory(lang, normalized, cat?.nameBm)} ·{' '}
+                                {formatShortDate(exp.dateKey, lang)} · {exp.paymentMethod}
+                              </p>
                             </div>
                           </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="text-sm sm:text-base font-bold text-danger tabular-nums whitespace-nowrap mr-1">
+                              -{formatRM(exp.amount)}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label={`Edit ${exp.description}`}
+                              onClick={() => onEditExpense(exp)}
+                              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-outline hover:text-primary hover:bg-primary-fixed/30 flex items-center justify-center transition-colors"
+                            >
+                              <Pencil size={16} />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Delete ${exp.description}`}
+                              onClick={() => setConfirmDeleteExp(exp)}
+                              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-outline hover:text-danger hover:bg-error-container/50 flex items-center justify-center transition-colors"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
                         </div>
-                      );
-                    })}
-                  </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
+              </div>
+            );
+          })}
+        </section>
+      )}
+
+      {/* Delete Expense Confirmation Bottom Sheet */}
+      {confirmDeleteExp && (
+        <div
+          className="fixed inset-0 z-50 bg-on-background/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setConfirmDeleteExp(null);
+          }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            className="w-full max-w-sm glass-card bg-surface-container-lowest/98 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[85dvh] overflow-y-auto sheet-enter"
+          >
+            <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 sm:hidden" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-error-container text-danger flex items-center justify-center shrink-0">
+                  <AlertTriangle size={20} />
+                </div>
+                <h3 className="text-base font-bold text-on-surface truncate">
+                  {lang === 'bm' ? 'Padam Perbelanjaan?' : 'Delete Expense?'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                aria-label={lang === 'bm' ? 'Tutup' : 'Close'}
+                onClick={() => setConfirmDeleteExp(null)}
+                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low flex items-center justify-center text-on-surface-variant shrink-0"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-surface-container-low/80 border border-outline-variant/30 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-on-surface truncate">
+                  {confirmDeleteExp.description}
+                </p>
+                <p className="text-xs text-on-surface-variant">
+                  {formatShortDate(confirmDeleteExp.dateKey, lang)} · {confirmDeleteExp.paymentMethod}
+                </p>
+              </div>
+              <span className="text-sm font-bold text-danger tabular-nums shrink-0">
+                -{formatRM(confirmDeleteExp.amount)}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteExp(null)}
+                className="flex-1 min-h-[44px] px-4 rounded-xl bg-surface-container-low text-on-surface text-sm font-semibold hover:bg-surface-container"
+              >
+                {lang === 'bm' ? 'Batal' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = confirmDeleteExp;
+                  setConfirmDeleteExp(null);
+                  onDeleteExpense(target);
+                }}
+                className="flex-1 min-h-[44px] px-4 rounded-xl bg-danger text-white text-sm font-semibold hover:opacity-90 inline-flex items-center justify-center gap-1.5"
+              >
+                <Trash2 size={15} />
+                <span>{lang === 'bm' ? 'Padam' : 'Delete'}</span>
+              </button>
+            </div>
           </div>
-        )}
-      </section>
+        </div>
+      )}
     </>
   );
 };

@@ -2,11 +2,9 @@ import React, { useMemo, useState } from 'react';
 import {
   BarChart3,
   Bot,
-  Calendar,
   PieChart as PieChartIcon,
   Plus,
   RefreshCw,
-  RotateCcw,
   ScanLine,
   Sparkles,
   TrendingUp,
@@ -25,15 +23,20 @@ import {
   parseMonthKey,
   type BudgetCycleRange,
 } from '../store';
-import type { AiInsightTip, CategoryBudget, Expense, Language } from '../types';
+import type { AiInsightTip, BudgetCycleMode, CategoryBudget, Expense, Language } from '../types';
+import { MonthSelector } from './MonthSelector';
 
 interface InsightsViewProps {
   lang: Language;
+  todayMonthKey: string;
   selectedMonthKey: string;
+  cycleMode: BudgetCycleMode;
+  paydayDay: number;
   cycleRange: BudgetCycleRange;
   isPastMonth?: boolean;
   hasPeriodRecords?: boolean;
-  onBackToCurrentMonth?: () => void;
+  onShiftMonth: (delta: number) => void;
+  onBackToCurrentMonth: () => void;
   totalIncome: number;
   totalSpent: number;
   dailySafeToSpend: number;
@@ -51,10 +54,12 @@ interface InsightsViewProps {
 
 export const InsightsView: React.FC<InsightsViewProps> = ({
   lang,
+  todayMonthKey,
   selectedMonthKey,
+  cycleMode,
+  paydayDay,
   cycleRange,
-  isPastMonth = false,
-  hasPeriodRecords = true,
+  onShiftMonth,
   onBackToCurrentMonth,
   totalIncome,
   totalSpent,
@@ -75,12 +80,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
 
   const { year } = parseMonthKey(selectedMonthKey);
   const daysInMonth = cycleRange.daysInCycle;
-  const monthLabel = formatCycleLabel(
-    selectedMonthKey,
-    cycleRange.mode,
-    cycleRange.paydayDay,
-    lang,
-  );
+  const monthLabel = formatCycleLabel(selectedMonthKey, cycleMode, paydayDay, lang);
 
   // 1. Category Donut Data
   const circumference = 2 * Math.PI * 46;
@@ -185,7 +185,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
   const yearlyBars = useMemo(() => {
     return Array.from({ length: 12 }, (_, idx) => {
       const mKey = `${year}-${String(idx + 1).padStart(2, '0')}`;
-      const barRange = getBudgetCycleRange(mKey, cycleRange.mode, cycleRange.paydayDay);
+      const barRange = getBudgetCycleRange(mKey, cycleMode, paydayDay);
       const amount = expenses
         .filter((e) => (e.dateKey ? isDateInCycle(e.dateKey, barRange) : e.monthKey === mKey))
         .reduce((acc, e) => acc + e.amount, 0);
@@ -195,20 +195,20 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
         amount: Math.round(amount * 100) / 100,
       };
     });
-  }, [expenses, year, lang, cycleRange.mode, cycleRange.paydayDay]);
+  }, [expenses, year, lang, cycleMode, paydayDay]);
 
   const maxYearly = Math.max(...yearlyBars.map((b) => b.amount), 50);
 
-  // 4. Instant Local Insights (works offline & instantaneously)
+  // 4. Instant Local Insights
   const localInsights = useMemo(() => {
     const insights: Array<{ title: string; body: string; tone: 'good' | 'warn' | 'info' }> = [];
     if (totalSpent <= 0) {
       insights.push({
-        title: lang === 'bm' ? 'Belum ada perbelanjaan' : 'No spending yet this month',
+        title: lang === 'bm' ? 'Belum ada perbelanjaan' : 'No spending yet',
         body:
           lang === 'bm'
-            ? `Rekod perbelanjaan pertama anda untuk melihat pecahan kategori dalam ${monthLabel}.`
-            : `Log your first expense to unlock category breakdown insights for ${monthLabel}.`,
+            ? `Rekod perbelanjaan untuk melihat pecahan kategori bagi ${monthLabel}.`
+            : `Log an expense to unlock category breakdown insights for ${monthLabel}.`,
         tone: 'info',
       });
       return insights;
@@ -226,12 +226,12 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
       insights.push({
         title:
           lang === 'bm'
-            ? `Awak belanja ${topPct}% untuk ${catLabel} bulan ni`
-            : `You spent ${topPct}% on ${catLabel} this month`,
+            ? `${topPct}% belanja ke ${catLabel}`
+            : `${topPct}% spent on ${catLabel}`,
         body:
           lang === 'bm'
-            ? `Jumlah ${formatRM(topAmt)} dibelanjakan dalam kategori tertinggi anda.`
-            : `${formatRM(topAmt)} total went to your highest spending category.`,
+            ? `Jumlah ${formatRM(topAmt)} dalam kategori tertinggi anda.`
+            : `${formatRM(topAmt)} went to your highest category.`,
         tone: topPct >= 50 ? 'warn' : 'info',
       });
     }
@@ -242,15 +242,15 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
       insights.push({
         title:
           lang === 'bm'
-            ? `${ratio}% daripada pendapatan bulanan digunakan`
-            : `${ratio}% of monthly income used`,
+            ? `${ratio}% pendapatan digunakan`
+            : `${ratio}% of income used`,
         body: showDailyLimit
           ? lang === 'bm'
-            ? `Had harian selamat anda sekarang ialah ${formatRM(dailySafeToSpend)}/hari.`
-            : `Your current daily safe-to-spend pace is ${formatRM(dailySafeToSpend)}/day.`
+            ? `Had harian selamat ialah ${formatRM(dailySafeToSpend)}/hari.`
+            : `Your daily pace is ${formatRM(dailySafeToSpend)}/day.`
           : lang === 'bm'
-            ? `Baki pendapatan selepas perbelanjaan ialah ${formatRM(balanceAmt)}.`
-            : `Remaining income after expenses is ${formatRM(balanceAmt)}.`,
+            ? `Baki pendapatan ialah ${formatRM(balanceAmt)}.`
+            : `Remaining balance is ${formatRM(balanceAmt)}.`,
         tone: ratio >= 85 ? 'warn' : 'good',
       });
     }
@@ -264,87 +264,45 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
     try {
       await onRefreshAiTips();
     } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Unable to refresh AI insights.');
+      setAiError(
+        err instanceof Error
+          ? err.message
+          : lang === 'bm'
+            ? 'Gagal mengemaskini tip AI.'
+            : 'Unable to refresh AI insights.',
+      );
     } finally {
       setRefreshing(false);
     }
   };
 
-  const isEmptyPastPeriod = isPastMonth && !hasPeriodRecords;
-  const backToCurrentLabel =
-    cycleRange.mode === 'payday'
-      ? lang === 'bm'
-        ? 'Kembali ke kitaran ini'
-        : 'Back to this cycle'
-      : lang === 'bm'
-        ? 'Kembali ke Bulan Ini'
-        : 'Back to This Month';
-
   return (
     <>
       {/* Page Header */}
-      <section className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-[28px] leading-9 font-bold text-on-surface tracking-tight">
-            {t(lang, 'insights_ai')}
-          </h1>
-          <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-primary-fixed/60 text-on-primary-fixed-variant text-xs font-semibold">
-            <Calendar size={14} />
-            <span>{monthLabel}</span>
-          </span>
-        </div>
+      <section className="flex flex-col gap-1 min-w-0">
+        <h1 className="text-[24px] sm:text-[28px] leading-tight font-bold text-on-surface tracking-tight">
+          {t(lang, 'insights_ai')}
+        </h1>
         <p className="text-sm text-on-surface-variant">{t(lang, 'insights_subtitle')}</p>
       </section>
 
-      {isEmptyPastPeriod ? (
-        <section className="glass-card rounded-2xl p-8 sm:p-10 text-center flex flex-col items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-surface-container-low text-primary flex items-center justify-center">
-            <Calendar size={26} />
-          </div>
-          <div className="space-y-1.5 max-w-md">
-            <h2 className="text-lg font-bold text-on-surface">
-              {lang === 'bm'
-                ? `Tiada rekod disimpan untuk ${monthLabel}`
-                : `No saved records for ${monthLabel}`}
-            </h2>
-            <p className="text-xs sm:text-sm text-on-surface-variant leading-relaxed">
-              {lang === 'bm'
-                ? 'Tiada perbelanjaan atau transaksi yang disimpan untuk tempoh lepas ini.'
-                : 'There are no saved expenses or transactions for this previous period.'}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-            {onBackToCurrentMonth && (
-              <button
-                type="button"
-                onClick={onBackToCurrentMonth}
-                className="min-h-[44px] px-5 rounded-xl bg-primary text-on-primary text-xs sm:text-sm font-semibold hover:bg-primary-container inline-flex items-center gap-2 shadow-sm active:scale-[0.98]"
-              >
-                <RotateCcw size={15} />
-                <span>{backToCurrentLabel}</span>
-              </button>
-            )}
-            {onOpenQuickAdd && (
-              <button
-                type="button"
-                onClick={onOpenQuickAdd}
-                className="min-h-[44px] px-4 rounded-xl bg-surface-container-low border border-outline-variant/60 text-primary text-xs sm:text-sm font-semibold hover:bg-surface-container inline-flex items-center gap-1.5 active:scale-[0.98]"
-              >
-                <Plus size={15} />
-                <span>{t(lang, 'quick_add')}</span>
-              </button>
-            )}
-          </div>
-        </section>
-      ) : (
-        <>
+      {/* Month Selector (same as Dashboard) */}
+      <MonthSelector
+        lang={lang}
+        todayMonthKey={todayMonthKey}
+        selectedMonthKey={selectedMonthKey}
+        cycleMode={cycleMode}
+        paydayDay={paydayDay}
+        onShiftMonth={onShiftMonth}
+        onBackToCurrentMonth={onBackToCurrentMonth}
+      />
 
       {/* Instant Smart Insights */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-3.5 min-w-0">
         {localInsights.map((ins, i) => (
           <div
             key={i}
-            className="glass-card rounded-2xl p-4 flex items-start gap-3 border border-outline-variant/30"
+            className="glass-card rounded-2xl p-4 flex items-start gap-3 border border-outline-variant/30 min-w-0"
           >
             <div
               className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
@@ -357,26 +315,28 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
             >
               <Sparkles size={18} />
             </div>
-            <div>
-              <h2 className="text-sm font-bold text-on-surface">{ins.title}</h2>
-              <p className="text-xs text-on-surface-variant mt-0.5 leading-relaxed">{ins.body}</p>
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-on-surface break-words">{ins.title}</h2>
+              <p className="text-xs sm:text-sm text-on-surface-variant mt-0.5 leading-relaxed break-words">
+                {ins.body}
+              </p>
             </div>
           </div>
         ))}
       </section>
 
-      {/* Top 2-Column Grid: Category Donut + Daily Line Chart */}
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Category Breakdown Donut Chart */}
-        <article className="glass-card rounded-2xl p-6 flex flex-col justify-between gap-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-[18px] leading-6 font-semibold text-on-surface">
+      {/* Top Grid: Category Donut + Daily Trend */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 min-w-0">
+        {/* Category Breakdown Donut Chart — Donut centered above vertical category list */}
+        <article className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col gap-5 min-w-0 overflow-hidden">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-[18px] leading-6 font-bold text-on-surface truncate">
                 {t(lang, 'cat_breakdown')}
               </h2>
-              <p className="text-xs text-on-surface-variant">{monthLabel}</p>
+              <p className="text-xs text-on-surface-variant truncate">{monthLabel}</p>
             </div>
-            <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-surface-container-low text-primary">
+            <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-surface-container-low text-primary shrink-0">
               <PieChartIcon size={18} />
             </span>
           </div>
@@ -391,7 +351,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
                   ? `Tiada perbelanjaan dalam ${monthLabel}`
                   : `No spending recorded for ${monthLabel}`}
               </p>
-              <p className="text-xs text-on-surface-variant max-w-xs">
+              <p className="text-xs sm:text-sm text-on-surface-variant max-w-xs">
                 {lang === 'bm'
                   ? 'Carta pecahan kategori akan muncul selepas anda merekodkan perbelanjaan.'
                   : 'Your category breakdown ring will populate as soon as you log an expense.'}
@@ -400,7 +360,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
                 <button
                   type="button"
                   onClick={onOpenQuickAdd}
-                  className="mt-1 min-h-[38px] px-4 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1.5"
+                  className="mt-1 min-h-[44px] px-4 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1.5"
                 >
                   <Plus size={14} />
                   <span>{t(lang, 'quick_add')}</span>
@@ -408,8 +368,9 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
               )}
             </div>
           ) : (
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
-              <div className="relative w-44 h-44 shrink-0 flex items-center justify-center">
+            <div className="flex flex-col items-center gap-5 w-full min-w-0">
+              {/* Centered Donut */}
+              <div className="relative w-40 h-40 shrink-0 flex items-center justify-center">
                 <svg
                   aria-label="Category Breakdown Donut Chart"
                   className="w-full h-full -rotate-90"
@@ -443,34 +404,43 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
                   <span className="text-[11px] font-medium text-on-surface-variant">
                     {t(lang, 'total_spent')}
                   </span>
-                  <span className="text-[18px] leading-6 font-bold text-on-surface tabular-nums">
+                  <span className="text-base sm:text-[18px] leading-6 font-bold text-on-surface tabular-nums">
                     {formatRM(totalSpent)}
                   </span>
                 </div>
               </div>
 
-              <div className="flex-1 w-full flex flex-col gap-2 max-h-52 overflow-y-auto">
+              {/* Vertical Category List Underneath */}
+              <div className="w-full flex flex-col gap-2">
                 {donutSegments.map((seg) => (
                   <div
                     key={seg.id}
-                    className="flex items-center justify-between p-2 rounded-xl bg-surface-container-lowest/60"
+                    className="flex flex-col gap-1.5 p-2.5 rounded-xl bg-surface-container-low/75 min-w-0"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className="w-3 h-3 rounded-full shrink-0"
-                        style={{ backgroundColor: seg.color }}
-                      />
-                      <span className="text-xs font-medium text-on-surface truncate">
-                        {translateCategory(lang, seg.name, seg.nameBm)}
-                      </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-3 h-3 rounded-full shrink-0"
+                          style={{ backgroundColor: seg.color }}
+                        />
+                        <span className="text-xs sm:text-sm font-medium text-on-surface truncate">
+                          {translateCategory(lang, seg.name, seg.nameBm)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                        <span className="text-xs sm:text-sm font-semibold text-on-surface">
+                          {formatRM(seg.value)}
+                        </span>
+                        <span className="text-xs font-bold text-on-surface-variant w-8 text-right">
+                          {seg.pct}%
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-xs text-on-surface-variant tabular-nums">
-                        {formatRM(seg.value)}
-                      </span>
-                      <span className="text-xs font-bold text-on-surface tabular-nums w-9 text-right">
-                        {seg.pct}%
-                      </span>
+                    <div className="w-full h-1.5 rounded-full bg-surface-container-high overflow-hidden">
+                      <div
+                        className="h-full rounded-full"
+                        style={{ width: `${seg.pct}%`, backgroundColor: seg.color }}
+                      />
                     </div>
                   </div>
                 ))}
@@ -480,17 +450,13 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
         </article>
 
         {/* Daily Spending Bar Chart */}
-        <article className="glass-card rounded-2xl p-6 flex flex-col justify-between gap-4">
+        <article className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4 min-w-0 overflow-hidden">
           <div className="flex items-start justify-between gap-2">
-            <div>
-              <h2 className="text-[18px] leading-6 font-semibold text-on-surface">
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-[18px] leading-6 font-bold text-on-surface truncate">
                 {lang === 'bm' ? 'Corak Perbelanjaan Harian' : 'Daily Spending Trend'}
               </h2>
-              <p className="text-xs text-on-surface-variant">
-                {lang === 'bm'
-                  ? `Jumlah belanja setiap hari dalam RM · ${monthLabel}`
-                  : `Amount spent each day in RM · ${monthLabel}`}
-              </p>
+              <p className="text-xs text-on-surface-variant truncate">{monthLabel}</p>
             </div>
             <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-surface-container-low text-primary shrink-0">
               <TrendingUp size={18} />
@@ -505,17 +471,17 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
               <p className="text-sm font-semibold text-on-surface">
                 {lang === 'bm' ? 'Belum ada corak harian' : 'No daily trend data yet'}
               </p>
-              <p className="text-xs text-on-surface-variant max-w-xs">
+              <p className="text-xs sm:text-sm text-on-surface-variant max-w-xs">
                 {lang === 'bm'
-                  ? `Graf bar perbelanjaan harian untuk ${monthLabel} akan dipaparkan selepas transaksi pertama anda.`
-                  : `Your daily spending bar chart for ${monthLabel} will appear once you record transactions.`}
+                  ? `Graf bar harian untuk ${monthLabel} akan dipaparkan selepas transaksi pertama anda.`
+                  : `Your daily spending bar chart for ${monthLabel} will appear once you log transactions.`}
               </p>
             </div>
           ) : (
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-3 w-full min-w-0">
               {/* Interactive Selected-Day Readout */}
-              <div className="rounded-xl bg-surface-container-low/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 min-w-0">
+              <div className="rounded-xl bg-surface-container-low/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-1.5 min-w-0">
                   <span className="font-semibold text-on-surface truncate">
                     {dailyChartStats.chosenDay?.fullDateLabel}
                   </span>
@@ -534,39 +500,25 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
                     {formatRM(dailyChartStats.chosenDay?.amount ?? 0)}
                   </span>
                 </div>
-                <div className="flex items-center gap-2.5 text-[11px] text-on-surface-variant tabular-nums">
-                  {dailyChartStats.peakDay && (
-                    <span>
-                      {lang === 'bm' ? 'Tertinggi:' : 'Peak:'}{' '}
-                      <strong className="text-on-surface font-semibold">
-                        {formatRM(dailyChartStats.peakDay.amount)}
-                      </strong>
-                    </span>
-                  )}
-                  {showDailyLimit && (
-                    <span>
-                      {lang === 'bm' ? 'Had:' : 'Limit:'}{' '}
-                      <strong className="text-primary font-semibold">
-                        {formatRM(dailySafeToSpend)}/
-                        {lang === 'bm' ? 'hari' : 'day'}
-                      </strong>
-                    </span>
-                  )}
-                </div>
+                {dailyChartStats.peakDay && (
+                  <span className="text-[11px] text-on-surface-variant tabular-nums">
+                    {lang === 'bm' ? 'Tertinggi:' : 'Peak:'}{' '}
+                    <strong className="text-on-surface font-semibold">
+                      {formatRM(dailyChartStats.peakDay.amount)}
+                    </strong>
+                  </span>
+                )}
               </div>
 
-              {/* Bar Chart with Y-Axis Scale & Optional Safe-Limit Line */}
-              <div className="flex items-stretch gap-2 pt-1">
-                {/* Y-Axis Labels */}
-                <div className="flex flex-col justify-between text-[10px] text-on-surface-variant tabular-nums text-right pr-1 py-0.5 select-none shrink-0 w-11">
-                  <span>RM {Math.round(dailyChartStats.niceMax)}</span>
-                  <span>RM {Math.round(dailyChartStats.niceMax / 2)}</span>
-                  <span>RM 0</span>
+              {/* Full-width Responsive Bar Chart */}
+              <div className="flex items-stretch gap-1.5 pt-1 w-full min-w-0">
+                <div className="flex flex-col justify-between text-[10px] text-on-surface-variant tabular-nums text-right pr-1 py-0.5 select-none shrink-0 w-10">
+                  <span>{Math.round(dailyChartStats.niceMax)}</span>
+                  <span>{Math.round(dailyChartStats.niceMax / 2)}</span>
+                  <span>0</span>
                 </div>
 
-                {/* Plot Area */}
-                <div className="relative flex-1 h-40 border-b border-outline-variant/50 flex items-end">
-                  {/* Horizontal Gridlines */}
+                <div className="relative flex-1 min-w-0 h-36 border-b border-outline-variant/50 flex items-end">
                   <div
                     aria-hidden="true"
                     className="absolute inset-x-0 top-0 border-t border-dashed border-outline-variant/35 pointer-events-none"
@@ -576,7 +528,6 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
                     className="absolute inset-x-0 top-1/2 border-t border-dashed border-outline-variant/35 pointer-events-none"
                   />
 
-                  {/* Daily Safe-to-Spend Reference Line */}
                   {showDailyLimit && dailySafeToSpend <= dailyChartStats.niceMax && (
                     <div
                       aria-hidden="true"
@@ -587,8 +538,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
                     />
                   )}
 
-                  {/* Daily Vertical Bars */}
-                  <div className="relative z-20 w-full h-full flex items-end gap-[2px] sm:gap-[3px]">
+                  <div className="relative z-20 w-full h-full flex items-end gap-[2px]">
                     {dailySeries.map((d) => {
                       const isChosen = dailyChartStats.chosenDay?.dateKey === d.dateKey;
                       const isOverLimit = showDailyLimit && d.amount > dailySafeToSpend;
@@ -604,11 +554,11 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
                           onFocus={() => setSelectedDateKey(d.dateKey)}
                           onClick={() => setSelectedDateKey(d.dateKey)}
                           aria-label={`${d.fullDateLabel}: ${formatRM(d.amount)}`}
-                          className="flex-1 h-full flex flex-col justify-end items-center focus:outline-none group"
+                          className="flex-1 h-full flex flex-col justify-end items-center focus:outline-none group min-w-0"
                         >
                           <span
                             style={{ height: `${heightPct}%` }}
-                            className={`w-full max-w-[14px] rounded-t-md transition-all ${
+                            className={`w-full max-w-[12px] rounded-t-sm transition-all ${
                               d.amount <= 0
                                 ? isChosen
                                   ? 'bg-primary/40'
@@ -629,21 +579,16 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
                 </div>
               </div>
 
-              {/* X-Axis Real Date Labels + Legend */}
-              <div className="flex items-center justify-between text-[11px] text-on-surface-variant tabular-nums pl-13">
+              {/* X-Axis Labels + Legend Strictly Below */}
+              <div className="flex items-center justify-between text-[10px] text-on-surface-variant tabular-nums pl-11">
                 {dailyChartStats.xTicks.map((tick) => (
                   <span key={tick.dateKey}>{tick.label}</span>
                 ))}
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-on-surface-variant pt-1 border-t border-outline-variant/25">
-                <span>
-                  {lang === 'bm'
-                    ? 'Ketik mana-mana bar untuk lihat jumlah hari tersebut'
-                    : 'Tap or hover any bar to inspect that day'}
-                </span>
+              <div className="flex flex-col gap-1.5 text-[11px] text-on-surface-variant pt-2 border-t border-outline-variant/25">
                 {showDailyLimit && (
-                  <div className="flex items-center gap-3 tabular-nums">
+                  <div className="flex flex-wrap items-center gap-3 tabular-nums">
                     <span className="inline-flex items-center gap-1.5">
                       <span className="w-2.5 h-2.5 rounded-sm bg-primary/80" />
                       <span>{lang === 'bm' ? 'Dalam had' : 'Within limit'}</span>
@@ -651,6 +596,9 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
                     <span className="inline-flex items-center gap-1.5">
                       <span className="w-2.5 h-2.5 rounded-sm bg-warning/85" />
                       <span>{lang === 'bm' ? 'Melebihi had' : 'Above limit'}</span>
+                    </span>
+                    <span>
+                      ({formatRM(dailySafeToSpend)}/{lang === 'bm' ? 'hari' : 'day'})
                     </span>
                   </div>
                 )}
@@ -661,76 +609,74 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
       </section>
 
       {/* Yearly Jan–Dec Bar Chart */}
-      <section className="glass-card rounded-2xl p-6 flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-[18px] leading-6 font-semibold text-on-surface">
+      <section className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col gap-4 min-w-0 overflow-hidden">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-[18px] leading-6 font-bold text-on-surface truncate">
               {lang === 'bm' ? `Ringkasan Tahunan (${year})` : `Yearly Spending (${year})`}
             </h2>
-            <p className="text-xs text-on-surface-variant">
-              {lang === 'bm' ? 'Januari hingga Disember' : 'January to December comparison'}
+            <p className="text-xs text-on-surface-variant truncate">
+              {lang === 'bm' ? 'Januari hingga Disember' : 'January to December'}
             </p>
           </div>
-          <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-surface-container-low text-primary">
+          <span className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-surface-container-low text-primary shrink-0">
             <BarChart3 size={18} />
           </span>
         </div>
 
         {yearlyBars.every((b) => b.amount <= 0) ? (
-          <p className="text-xs text-on-surface-variant py-3 text-center">
+          <p className="text-sm text-on-surface-variant py-3 text-center">
             {lang === 'bm'
-              ? `Belum ada perbelanjaan direkodkan untuk tahun ${year}. Bar bulanan akan muncul apabila anda mula merekod.`
-              : `No spending recorded for ${year} yet. Monthly bars will fill in automatically as you log expenses.`}
+              ? `Belum ada perbelanjaan direkodkan untuk tahun ${year}.`
+              : `No spending recorded for ${year} yet.`}
           </p>
-        ) : null}
-        <div className="flex items-end justify-between gap-1.5 sm:gap-2 h-44 pt-4">
-          {yearlyBars.map((bar) => {
-            const isSelected = bar.monthKey === selectedMonthKey;
-            const heightPct =
-              bar.amount > 0 ? Math.max(10, Math.min(95, Math.round((bar.amount / maxYearly) * 90))) : 4;
-            return (
-              <div
-                key={bar.monthKey}
-                className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end group"
-              >
-                <span className="text-[10px] tabular-nums text-on-surface-variant opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
-                  {bar.amount > 0 ? `RM${Math.round(bar.amount)}` : ''}
-                </span>
+        ) : (
+          <div className="grid grid-cols-12 items-end gap-1 sm:gap-2 h-36 pt-3 w-full">
+            {yearlyBars.map((bar) => {
+              const isSelected = bar.monthKey === selectedMonthKey;
+              const heightPct =
+                bar.amount > 0 ? Math.max(10, Math.min(95, Math.round((bar.amount / maxYearly) * 90))) : 5;
+              return (
                 <div
-                  className={`w-full max-w-[34px] rounded-t-lg transition-all ${
-                    isSelected
-                      ? 'bg-primary shadow-sm'
-                      : bar.amount > 0
-                        ? 'bg-primary-fixed-dim/70 group-hover:bg-primary/80'
-                        : 'bg-surface-container-high/50'
-                  }`}
-                  style={{ height: `${heightPct}%` }}
-                />
-                <span
-                  className={`text-[11px] ${
-                    isSelected ? 'text-primary font-bold' : 'text-on-surface-variant font-medium'
-                  }`}
+                  key={bar.monthKey}
+                  className="flex flex-col items-center gap-1 h-full justify-end min-w-0"
                 >
-                  {bar.label}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+                  <div
+                    className={`w-full max-w-[28px] rounded-t-md transition-all ${
+                      isSelected
+                        ? 'bg-primary shadow-sm'
+                        : bar.amount > 0
+                          ? 'bg-primary-fixed-dim/70'
+                          : 'bg-surface-container-high/50'
+                    }`}
+                    style={{ height: `${heightPct}%` }}
+                  />
+                  <span
+                    className={`text-[10px] sm:text-[11px] truncate max-w-full ${
+                      isSelected ? 'text-primary font-bold' : 'text-on-surface-variant font-medium'
+                    }`}
+                  >
+                    {bar.label.slice(0, 3)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* AI Coaching + Receipt Scanner */}
-      <section className="glass-card rounded-2xl p-6 flex flex-col gap-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
+      <section className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col gap-4 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center shrink-0">
               <Sparkles size={20} />
             </div>
-            <div>
-              <h2 className="text-[18px] leading-6 font-semibold text-on-surface">
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-[18px] leading-6 font-bold text-on-surface truncate">
                 {t(lang, 'ai_insights_title')}
               </h2>
-              <p className="text-xs text-on-surface-variant">{t(lang, 'ai_insights_sub')}</p>
+              <p className="text-xs text-on-surface-variant truncate">{t(lang, 'ai_insights_sub')}</p>
             </div>
           </div>
 
@@ -738,7 +684,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
             type="button"
             disabled={refreshing}
             onClick={handleRefresh}
-            className="min-h-[38px] px-4 rounded-full bg-surface-container-lowest border border-outline-variant/60 text-xs font-semibold text-primary hover:bg-surface-container disabled:opacity-60 inline-flex items-center gap-1.5"
+            className="min-h-[44px] px-4 rounded-full bg-surface-container-lowest border border-outline-variant/60 text-xs font-semibold text-primary hover:bg-surface-container disabled:opacity-60 inline-flex items-center gap-1.5 shrink-0"
           >
             <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
             <span>
@@ -748,61 +694,75 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
         </div>
 
         {aiError && (
-          <div className="p-3.5 rounded-xl bg-error-container text-on-error-container text-xs font-medium">
+          <div className="p-3.5 rounded-xl bg-error-container text-on-error-container text-xs sm:text-sm font-medium">
             {aiError}
           </div>
         )}
 
-        {aiTips.length === 0 ? (
-          <div className="rounded-xl bg-surface-container-low/60 border border-dashed border-outline-variant/50 p-4 text-xs text-on-surface-variant leading-relaxed">
+        {refreshing ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 animate-pulse">
+            {[1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                className="rounded-2xl bg-surface-container-low/75 p-4 flex flex-col gap-2.5 border border-outline-variant/30"
+              >
+                <div className="h-5 w-20 rounded-full bg-surface-container-high" />
+                <div className="h-4 w-3/4 rounded bg-surface-container-high" />
+                <div className="h-3 w-full rounded bg-surface-container-high/70" />
+                <div className="h-3 w-5/6 rounded bg-surface-container-high/70" />
+              </div>
+            ))}
+          </div>
+        ) : aiTips.length === 0 ? (
+          <div className="rounded-xl bg-surface-container-low/60 border border-dashed border-outline-variant/50 p-4 text-sm text-on-surface-variant leading-relaxed">
             {lang === 'bm'
-              ? 'Belum ada tip AI dijana lagi. Tekan "Jana Tip AI" di atas untuk cadangan bajet peribadi, atau guna Pembantu AI dan Pengimbas Resit di bawah.'
-              : 'No AI tips generated yet. Tap "Generate AI Tips" above for 3 tailored campus suggestions, or use the AI Assistant and Receipt Scanner below.'}
+              ? 'Belum ada tip AI dijana lagi. Tekan "Jana Tip AI" di atas untuk cadangan bajet peribadi.'
+              : 'No AI tips generated yet. Tap "Generate AI Tips" above for 3 tailored campus suggestions.'}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
             {aiTips.map((tip, idx) => (
               <div
                 key={`${tip.title}-${idx}`}
-                className="rounded-xl bg-surface-container-lowest/75 p-4 flex flex-col gap-2 border border-outline-variant/30"
+                className="rounded-2xl bg-surface-container-low/75 p-4 flex flex-col gap-2 border border-outline-variant/30 min-w-0"
               >
                 <span
                   className={`self-start text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
                     tip.badgeTone === 'warning'
                       ? 'text-warning bg-secondary-fixed/50'
-                      : 'text-success bg-surface-container-low'
+                      : 'text-success bg-surface-container-lowest'
                   }`}
                 >
                   {tip.badge}
                 </span>
-                <h3 className="text-sm font-semibold text-on-surface">{tip.title}</h3>
-                <p className="text-xs leading-relaxed text-on-surface-variant">{tip.description}</p>
+                <h3 className="text-sm font-bold text-on-surface break-words">{tip.title}</h3>
+                <p className="text-xs sm:text-sm leading-relaxed text-on-surface-variant line-clamp-3 break-words">
+                  {tip.description}
+                </p>
               </div>
             ))}
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-3 pt-1">
+        <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
           <button
             type="button"
             onClick={onOpenAiChat}
-            className="min-h-[42px] px-5 rounded-xl bg-primary text-on-primary text-xs font-semibold flex items-center gap-2 shadow-sm hover:bg-primary-container"
+            className="flex-1 min-h-[48px] px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold flex items-center justify-center gap-2 shadow-sm hover:bg-primary-container"
           >
-            <Bot size={16} />
+            <Bot size={17} />
             <span>{t(lang, 'ask_ai_assistant')}</span>
           </button>
           <button
             type="button"
             onClick={onOpenReceiptScanner}
-            className="min-h-[42px] px-5 rounded-xl bg-surface-container-lowest border border-primary text-primary text-xs font-semibold flex items-center gap-2 hover:bg-primary-fixed/25"
+            className="flex-1 min-h-[48px] px-5 rounded-xl bg-surface-container-lowest border border-primary text-primary text-sm font-semibold flex items-center justify-center gap-2 hover:bg-primary-fixed/25"
           >
-            <ScanLine size={16} />
+            <ScanLine size={17} />
             <span>{t(lang, 'scan_receipt')}</span>
           </button>
         </div>
       </section>
-        </>
-      )}
     </>
   );
 };

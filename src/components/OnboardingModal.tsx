@@ -94,8 +94,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         onSubmit={handleSubmit}
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-5 shadow-2xl max-h-[92dvh] overflow-y-auto"
+        className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[85dvh] overflow-y-auto sheet-enter"
       >
+        <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-0.5 sm:hidden shrink-0" />
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center shrink-0">
@@ -116,7 +117,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             type="button"
             onClick={() => void onSkip()}
             title={lang === 'bm' ? 'Langkau buat masa ini' : 'Skip for now'}
-            className="w-9 h-9 rounded-full bg-surface-container-low flex items-center justify-center text-on-surface-variant"
+            className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low flex items-center justify-center text-on-surface-variant shrink-0"
           >
             <X size={16} />
           </button>
@@ -133,7 +134,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={lang === 'bm' ? 'cth. Aiman Hakim' : 'e.g. Aiman Hakim'}
-            className="w-full min-h-[44px] px-4 rounded-xl bg-surface-container-low border border-outline-variant text-sm text-on-surface focus:outline-none focus:border-primary"
+            className="w-full min-h-[48px] px-4 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm text-on-surface focus:outline-none focus:border-primary"
           />
         </div>
 
@@ -156,7 +157,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 setAllowance(sanitizeDecimalDraft(e.target.value));
               }}
               placeholder="0.00"
-              className="w-full min-h-[46px] pl-12 pr-4 rounded-xl bg-surface-container-low border border-outline-variant text-lg font-bold tabular-nums text-on-surface placeholder:text-outline/50 focus:outline-none focus:border-primary"
+              className="w-full min-h-[48px] pl-12 pr-4 rounded-xl bg-surface-container-low border border-outline-variant text-lg font-bold tabular-nums text-on-surface placeholder:text-outline/50 focus:outline-none focus:border-primary"
             />
           </div>
         </div>
@@ -173,7 +174,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => toggleSource(opt.id)}
-                  className={`min-h-[36px] px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                  className={`min-h-[44px] px-3.5 py-2 rounded-full text-xs font-semibold transition-all ${
                     active
                       ? 'bg-primary text-on-primary shadow-sm'
                       : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
@@ -197,14 +198,14 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             type="button"
             disabled={saving}
             onClick={() => void onSkip()}
-            className="min-h-[42px] px-4 rounded-xl text-xs font-semibold text-on-surface-variant hover:bg-surface-container"
+            className="min-h-[48px] px-4 rounded-xl text-xs font-semibold text-on-surface-variant hover:bg-surface-container"
           >
             {lang === 'bm' ? 'Nanti dulu' : 'Skip for now'}
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="flex-1 min-h-[44px] px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container inline-flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
+            className="flex-1 min-h-[48px] px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container inline-flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
           >
             <CheckCircle2 size={16} />
             <span>

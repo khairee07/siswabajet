@@ -24,6 +24,7 @@ import {
   dateKeyToMs,
   DEFAULT_CATEGORIES,
   DEFAULT_REMINDER_PREFS,
+  formatCampusName,
   formatShortDate,
   getMalaysiaDateParts,
   normalizeCategoryName,
@@ -180,7 +181,7 @@ export async function bootstrapUserFirestore(
       paydayDay: 1,
       budgetCycleMode: 'calendar',
       monthlyAllowance: 0,
-      carryOverEnabled: true,
+      carryOverEnabled: false,
       budgetLimitsEnabled: true,
       dailySafeToSpendEnabled: true,
       onboardingCompleted: false,
@@ -268,11 +269,11 @@ export function subscribeUserBudgetData(
         callbacks.onProfile({
           name: String(d.displayName ?? 'Siswa User'),
           firstName: String(d.firstName ?? 'Siswa'),
-          campus: String(d.campus ?? 'UiTM Shah Alam'),
+          campus: formatCampusName(String(d.campus ?? 'UiTM Shah Alam')) || 'UiTM Shah Alam',
           paydayDay: Number(d.paydayDay ?? 1),
           budgetCycleMode: (d.budgetCycleMode === 'payday' ? 'payday' : 'calendar') as BudgetCycleMode,
           monthlyAllowance: Number(d.monthlyAllowance ?? 0),
-          carryOverEnabled: d.carryOverEnabled !== false,
+          carryOverEnabled: d.carryOverEnabled === true,
           budgetLimitsEnabled: d.budgetLimitsEnabled !== false,
           dailySafeToSpendEnabled: d.dailySafeToSpendEnabled !== false,
           onboardingCompleted: d.onboardingCompleted === true,
@@ -648,6 +649,14 @@ export async function fsUpdateUserFields(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
+}
+
+export async function fsUpdateUserAvatar(uid: string, avatarUrl: string): Promise<void> {
+  const safeAvatar = avatarUrl.trim();
+  if (safeAvatar.length > 70000) {
+    throw new Error('Profile photo is too large.');
+  }
+  await fsUpdateUserFields(uid, { avatarUrl: safeAvatar });
 }
 
 // ---------------- Categories ----------------

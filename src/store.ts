@@ -120,7 +120,7 @@ export const EMPTY_STATE: AppState = {
     paydayDay: 1,
     budgetCycleMode: 'calendar',
     monthlyAllowance: 0,
-    carryOverEnabled: true,
+    carryOverEnabled: false,
     budgetLimitsEnabled: true,
     dailySafeToSpendEnabled: true,
     onboardingCompleted: false,
@@ -557,6 +557,64 @@ export function normalizePaymentMethod(pm: string): PaymentMethod {
   return 'DuitNow';
 }
 
+const CAMPUS_SPECIAL_TOKENS: Record<string, string> = {
+  uitm: 'UiTM',
+  utm: 'UTM',
+  ukm: 'UKM',
+  upm: 'UPM',
+  usm: 'USM',
+  um: 'UM',
+  uia: 'UIA',
+  iium: 'IIUM',
+  uum: 'UUM',
+  ums: 'UMS',
+  unimas: 'UNIMAS',
+  ump: 'UMP',
+  umpsa: 'UMPSA',
+  uthm: 'UTHM',
+  utem: 'UTeM',
+  unimap: 'UniMAP',
+  unisza: 'UniSZA',
+  umt: 'UMT',
+  umk: 'UMK',
+  upsi: 'UPSI',
+  usim: 'USIM',
+  upnm: 'UPNM',
+  unikl: 'UniKL',
+  utar: 'UTAR',
+  mmu: 'MMU',
+  uniten: 'UNITEN',
+  kl: 'KL',
+  kk: 'KK',
+};
+
+const LOWERCASE_CAMPUS_CONNECTORS = new Set(['di', 'ke', 'dan', 'of', 'at', 'in', 'the', 'and']);
+
+/**
+ * Formats campus names consistently (e.g. "uitm kota kinabalu" -> "UiTM Kota Kinabalu")
+ * while preserving acronyms and multi-word Malaysian university names.
+ */
+export function formatCampusName(raw?: string | null): string {
+  if (typeof raw !== 'string') return '';
+  const collapsed = raw.trim().replace(/\s+/g, ' ');
+  if (!collapsed) return '';
+  return collapsed
+    .split(' ')
+    .map((word, idx) => {
+      const cleaned = word.replace(/[().,]/g, '').toLowerCase();
+      const special = CAMPUS_SPECIAL_TOKENS[cleaned];
+      if (special) {
+        return word.replace(/[a-zA-Z]+/, special);
+      }
+      const lower = word.toLowerCase();
+      if (idx > 0 && LOWERCASE_CAMPUS_CONNECTORS.has(lower)) {
+        return lower;
+      }
+      return lower.charAt(0).toUpperCase() + lower.slice(1);
+    })
+    .join(' ');
+}
+
 // ---------------- Local Preferences Persistence ----------------
 
 export function loadLocalPrefs(): { lang: Language; theme: 'light' | 'dark' } {
@@ -632,16 +690,25 @@ function isExpenseInRange(e: Expense, range: BudgetCycleRange): boolean {
   return e.monthKey === range.cycleKey;
 }
 
+function isRecurringIncomeSource(s: AppState['incomeSources'][number]): boolean {
+  if (s.isRecurring === true || s.monthKey === 'recurring') return true;
+  if (s.isRecurring === false) return false;
+  return !s.monthKey && !s.dateKey;
+}
+
 function computeCycleIncomeTotal(state: AppState, range: BudgetCycleRange): number {
-  const fromSources = state.incomeSources.reduce((acc, s) => {
-    if (s.isRecurring || s.monthKey === 'recurring' || !s.monthKey) {
-      return acc + s.monthlyAmount;
+  let recurringSum = 0;
+  let oneOffSum = 0;
+  for (const s of state.incomeSources) {
+    if (isRecurringIncomeSource(s)) {
+      recurringSum += s.monthlyAmount;
+    } else {
+      const matches = s.dateKey ? isDateInCycle(s.dateKey, range) : s.monthKey === range.cycleKey;
+      if (matches) oneOffSum += s.monthlyAmount;
     }
-    const matches = s.dateKey ? isDateInCycle(s.dateKey, range) : s.monthKey === range.cycleKey;
-    return matches ? acc + s.monthlyAmount : acc;
-  }, 0);
-  // If user configured monthlyAllowance during onboarding and hasn't created recurring incomeSources matching it, include base allowance
-  return fromSources > 0 ? fromSources : state.user.monthlyAllowance || 0;
+  }
+  const baseAllowance = recurringSum > 0 ? 0 : state.user.monthlyAllowance || 0;
+  return baseAllowance + recurringSum + oneOffSum;
 }
 
 const MAX_CARRY_OVER_MONTHS = 36;
@@ -674,7 +741,7 @@ export function computeCarryOver(
     if (key && (earliest === null || key < earliest)) earliest = key;
   }
   for (const src of state.incomeSources) {
-    if (src.isRecurring || !src.monthKey || src.monthKey === 'recurring') continue;
+    if (isRecurringIncomeSource(src)) continue;
     const key = src.dateKey ? getCycleKeyForDate(src.dateKey, mode, paydayDay) : src.monthKey;
     if (key && (earliest === null || key < earliest)) earliest = key;
   }
@@ -747,7 +814,7 @@ export function computeMetrics(
     .slice()
     .sort((a, b) => b.dateMs - a.dateMs || b.createdAt - a.createdAt);
   const oneOffIncomeSources = state.incomeSources.filter((s) => {
-    if (s.isRecurring || !s.monthKey || s.monthKey === 'recurring') return false;
+    if (isRecurringIncomeSource(s)) return false;
     return s.dateKey ? isDateInCycle(s.dateKey, cycleRange) : s.monthKey === activeCycleKey;
   });
   const monthSettlements = state.settlements.filter((s) =>
@@ -765,7 +832,9 @@ export function computeMetrics(
     periodDatedSettlements.length > 0 ||
     monthBills.length > 0;
 
+  const isFutureMonth = !isCurrentMonth && !isPastMonth;
   const isEmptyPastPeriod = isPastMonth && !hasPeriodRecords;
+  const suppressAutoMonthlyPlan = isFutureMonth || isEmptyPastPeriod;
 
   const totalSpent = monthExpenses.reduce((acc, e) => acc + e.amount, 0);
   const nonOneOffSpent = monthExpenses.reduce((acc, e) => acc + (e.isOneOff ? 0 : e.amount), 0);
@@ -776,19 +845,17 @@ export function computeMetrics(
       )
     : 0;
 
-  const totalCommitments = isEmptyPastPeriod
+  const totalCommitments = suppressAutoMonthlyPlan
     ? 0
     : state.commitments.reduce((acc, c) => acc + c.amount, 0);
 
-  const recurringIncomeSources = state.incomeSources.filter(
-    (s) => s.isRecurring || s.monthKey === 'recurring' || !s.monthKey,
-  );
+  const recurringIncomeSources = state.incomeSources.filter((s) => isRecurringIncomeSource(s));
   const oneOffIncomeThisMonth = oneOffIncomeSources.reduce((acc, s) => acc + s.monthlyAmount, 0);
-  const recurringIncomeSum = isEmptyPastPeriod
+  const recurringIncomeSum = suppressAutoMonthlyPlan
     ? 0
     : recurringIncomeSources.reduce((acc, s) => acc + s.monthlyAmount, 0);
 
-  const baseAllowance = isEmptyPastPeriod
+  const baseAllowance = suppressAutoMonthlyPlan
     ? 0
     : recurringIncomeSum > 0
       ? 0
@@ -796,12 +863,13 @@ export function computeMetrics(
   const monthIncomeEntries = recurringIncomeSum + oneOffIncomeThisMonth;
 
   // Optional carry-over: unspent balance rolls forward cycle after cycle (cumulative).
-  const carryOverAmount = isEmptyPastPeriod
+  // Future months haven't started yet, so they don't inherit unfinalized current-month balance.
+  const carryOverAmount = suppressAutoMonthlyPlan
     ? 0
     : computeCarryOver(state, activeCycleKey, currentCycleKey);
 
   const totalIncome = baseAllowance + monthIncomeEntries + carryOverAmount;
-  const monthlySavingsAllocated = isEmptyPastPeriod ? 0 : state.savingsGoal || 0;
+  const monthlySavingsAllocated = suppressAutoMonthlyPlan ? 0 : state.savingsGoal || 0;
   const netFreeToSpend = Math.max(0, totalIncome - totalCommitments - monthlySavingsAllocated);
   const remaining = isEmptyPastPeriod
     ? 0
@@ -813,7 +881,7 @@ export function computeMetrics(
     totalIncome - totalCommitments - monthlySavingsAllocated - nonOneOffSpent,
   );
   const dailySafeToSpend =
-    totalIncome > 0
+    !isFutureMonth && totalIncome > 0
       ? isCurrentMonth
         ? (remainingForDaily + spentToday) / effectiveDaysLeft
         : netFreeToSpend / daysInMonth
@@ -829,13 +897,13 @@ export function computeMetrics(
     categoryTotals[normalized] = (categoryTotals[normalized] ?? 0) + exp.amount;
   }
 
-  const totalOwed = isEmptyPastPeriod
+  const totalOwed = suppressAutoMonthlyPlan
     ? 0
     : monthSettlements
         .filter((s) => s.status !== 'settled')
         .reduce((acc, s) => acc + s.amount, 0);
 
-  const activeSettlementsCount = isEmptyPastPeriod
+  const activeSettlementsCount = suppressAutoMonthlyPlan
     ? 0
     : monthSettlements.filter((s) => s.status !== 'settled').length;
 
@@ -873,6 +941,14 @@ export function computeMetrics(
 
 // ---------------- Weekly Summary & No-Spend Streak (Asia/Kuala_Lumpur) ----------------
 
+export interface WeeklySummaryDayBar {
+  dateKey: string;
+  dayIndex: number; // 0=Mon .. 6=Sun
+  amount: number;
+  isToday: boolean;
+  isFutureDay: boolean;
+}
+
 export interface WeeklySummary {
   todayKey: string;
   thisWeekStartKey: string; // Monday YYYY-MM-DD
@@ -898,6 +974,14 @@ export interface WeeklySummary {
   hasTrackingHistory: boolean;
   thisWeekCount: number;
   lastWeekCount: number;
+  dailyBars: WeeklySummaryDayBar[];
+  isSelectedCurrentPeriod: boolean;
+  isSelectedFuturePeriod: boolean;
+}
+
+function getDateKeyUtcDow(dateKey: string): number {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(Date.UTC(y || 2026, (m || 1) - 1, d || 1)).getUTCDay();
 }
 
 function resolveExpenseDateKey(exp: Expense): string {
@@ -954,14 +1038,47 @@ export function formatShortWeekdayDay(dateKey: string, lang: Language): string {
 export function computeWeeklySummary(
   expenses: Expense[],
   now: Date = new Date(),
+  selectedMonthKey?: string,
+  cycleMode: BudgetCycleMode = 'calendar',
+  paydayDay = 1,
 ): WeeklySummary {
   const today = getMalaysiaDateParts(now);
   const todayKey = today.dateKey;
-  // Monday start: Mon=0 .. Sun=6
-  const daysSinceMonday = (today.dayOfWeek + 6) % 7;
-  const elapsedDaysThisWeek = daysSinceMonday + 1;
+  const currentCycleKey = getCycleKeyForDate(todayKey, cycleMode, paydayDay);
+  const activeCycleKey = selectedMonthKey ?? currentCycleKey;
+  const isSelectedCurrentPeriod = activeCycleKey === currentCycleKey;
+  const isSelectedFuturePeriod = activeCycleKey > currentCycleKey;
 
-  const thisWeekStartKey = addDaysToDateKey(todayKey, -daysSinceMonday);
+  let thisWeekStartKey: string;
+  let elapsedDaysThisWeek: number;
+
+  if (isSelectedCurrentPeriod) {
+    // Monday start: Mon=0 .. Sun=6
+    const daysSinceMonday = (today.dayOfWeek + 6) % 7;
+    thisWeekStartKey = addDaysToDateKey(todayKey, -daysSinceMonday);
+    elapsedDaysThisWeek = daysSinceMonday + 1;
+  } else {
+    const cycleRange = getBudgetCycleRange(activeCycleKey, cycleMode, paydayDay);
+    if (isSelectedFuturePeriod) {
+      // First Mon-Sun week starting inside the future period
+      const startDow = getDateKeyUtcDow(cycleRange.startDateKey); // 0=Sun..6=Sat
+      const offsetToMon = (8 - startDow) % 7;
+      thisWeekStartKey = addDaysToDateKey(cycleRange.startDateKey, offsetToMon);
+      elapsedDaysThisWeek = 0;
+    } else {
+      // Last Mon-Sun week ending inside the past period
+      const endDow = getDateKeyUtcDow(cycleRange.endDateKey); // 0=Sun..6=Sat
+      const lastSundayInPeriod =
+        endDow === 0 ? cycleRange.endDateKey : addDaysToDateKey(cycleRange.endDateKey, -endDow);
+      const candidateMon = addDaysToDateKey(lastSundayInPeriod, -6);
+      thisWeekStartKey =
+        candidateMon >= cycleRange.startDateKey
+          ? candidateMon
+          : addDaysToDateKey(cycleRange.endDateKey, -6);
+      elapsedDaysThisWeek = 7;
+    }
+  }
+
   const thisWeekEndKey = addDaysToDateKey(thisWeekStartKey, 6);
   const lastWeekStartKey = addDaysToDateKey(thisWeekStartKey, -7);
   const lastWeekEndKey = addDaysToDateKey(thisWeekStartKey, -1);
@@ -1036,7 +1153,18 @@ export function computeWeeklySummary(
       lowestDay = { dateKey: dKey, amount: dayAmt };
     }
   }
-  const bestDay = thisWeekCount > 0 ? lowestDay : null;
+  const bestDay = thisWeekCount > 0 && elapsedDaysThisWeek > 0 ? lowestDay : null;
+
+  const dailyBars: WeeklySummaryDayBar[] = Array.from({ length: 7 }, (_, i) => {
+    const dKey = addDaysToDateKey(thisWeekStartKey, i);
+    return {
+      dateKey: dKey,
+      dayIndex: i,
+      amount: roundMoney(thisWeekDailyTotals[dKey] ?? 0),
+      isToday: dKey === todayKey,
+      isFutureDay: isSelectedFuturePeriod || (isSelectedCurrentPeriod && dKey > todayKey),
+    };
+  });
 
   const hasTrackingHistory = earliestDateKey !== null;
   let noSpendStreak = 0;
@@ -1068,6 +1196,9 @@ export function computeWeeklySummary(
     hasTrackingHistory,
     thisWeekCount,
     lastWeekCount,
+    dailyBars,
+    isSelectedCurrentPeriod,
+    isSelectedFuturePeriod,
   };
 }
 

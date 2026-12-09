@@ -18,6 +18,7 @@ import {
   DEFAULT_CATEGORIES,
   DEFAULT_REMINDER_PREFS,
   EMPTY_STATE,
+  formatCampusName,
   formatCycleLabel,
   formatExpenseDisplayDate,
   formatWeeklyDateRange,
@@ -1198,5 +1199,153 @@ describe('CSV & Excel expense export formatting', () => {
   });
 });
 
+describe('mobile polish defaults, campus capitalization, and Nov/Dec/Jan month switching', () => {
+  it('defaults carryOverEnabled to false and formats UiTM Kota Kinabalu capitalization', () => {
+    expect(EMPTY_STATE.user.carryOverEnabled).toBe(false);
+    expect(formatCampusName('uitm kota kinabalu')).toBe('UiTM Kota Kinabalu');
+    expect(formatCampusName('UITM   KOTA   KINABALU')).toBe('UiTM Kota Kinabalu');
+    expect(formatCampusName('ums kota kinabalu')).toBe('UMS Kota Kinabalu');
+  });
 
+  it('keeps one-off income strictly inside its dated month and isolates Nov 2026 / Dec 2026 / Jan 2027', () => {
+    const dec9Now = new Date('2026-12-09T04:00:00Z'); // 12:00 MYT Dec 9 2026
+    const s = stateWith(
+      {
+        expenses: [
+          richExpense({ description: 'Nov dinner', amount: 30, dateKey: '2026-11-26' }),
+          richExpense({ description: 'Dec lunch', amount: 18, dateKey: '2026-12-09' }),
+        ],
+        incomeSources: [
+          {
+            id: 'inc-ptptn',
+            name: 'PTPTN',
+            monthlyAmount: 500,
+            sourceType: 'ptptn',
+            icon: 'payments',
+            isRecurring: true,
+            dateMs: Date.parse('2026-12-01T12:00:00+08:00'),
+            dateKey: '2026-12-01',
+            monthKey: 'recurring',
+          },
+          {
+            id: 'inc-bonus',
+            name: 'Freelance Design',
+            monthlyAmount: 250,
+            sourceType: 'part_time',
+            icon: 'payments',
+            isRecurring: false,
+            dateMs: Date.parse('2026-12-05T12:00:00+08:00'),
+            dateKey: '2026-12-05',
+            monthKey: '2026-12',
+          },
+        ],
+      },
+      0,
+      false,
+    );
+
+    const nov = computeMetrics(s, '2026-11', dec9Now);
+    expect(nov.isPastMonth).toBe(true);
+    expect(nov.daysElapsed).toBe(30);
+    expect(nov.daysInMonth).toBe(30);
+    expect(nov.totalIncome).toBe(500);
+    expect(nov.totalSpent).toBe(30);
+    expect(nov.remaining).toBe(470);
+
+    const dec = computeMetrics(s, '2026-12', dec9Now);
+    expect(dec.isCurrentMonth).toBe(true);
+    expect(dec.daysElapsed).toBe(9);
+    expect(dec.daysInMonth).toBe(31);
+    expect(dec.totalIncome).toBe(750);
+    expect(dec.totalSpent).toBe(18);
+    expect(dec.remaining).toBe(732);
+
+    const jan = computeMetrics(s, '2027-01', dec9Now);
+    expect(jan.isCurrentMonth).toBe(false);
+    expect(jan.isPastMonth).toBe(false);
+    expect(jan.daysElapsed).toBe(0);
+    expect(jan.daysInMonth).toBe(31);
+    expect(jan.totalIncome).toBe(0);
+    expect(jan.totalCommitments).toBe(0);
+    expect(jan.carryOverAmount).toBe(0);
+    expect(jan.dailySafeToSpend).toBe(0);
+    expect(jan.totalSpent).toBe(0);
+    expect(jan.remaining).toBe(0);
+
+    const wkNov = computeWeeklySummary(s.expenses, dec9Now, '2026-11');
+    expect(wkNov.thisWeekStartKey).toBe('2026-11-23');
+    expect(wkNov.thisWeekEndKey).toBe('2026-11-29');
+    expect(wkNov.thisWeekSpent).toBe(30);
+    expect(wkNov.dailyBars).toHaveLength(7);
+
+    const wkDec = computeWeeklySummary(s.expenses, dec9Now, '2026-12');
+    expect(wkDec.thisWeekStartKey).toBe('2026-12-07');
+    expect(wkDec.thisWeekEndKey).toBe('2026-12-13');
+    expect(wkDec.thisWeekSpent).toBe(18);
+
+    const wkJan = computeWeeklySummary(s.expenses, dec9Now, '2027-01');
+    expect(wkJan.thisWeekStartKey).toBe('2027-01-04');
+    expect(wkJan.thisWeekEndKey).toBe('2027-01-10');
+    expect(wkJan.thisWeekSpent).toBe(0);
+    expect(wkJan.isSelectedFuturePeriod).toBe(true);
+  });
+
+  it('shows zero balance on next month when nothing is saved there even if carryOverEnabled or allowance is set', () => {
+    const dec9Now = new Date('2026-12-09T04:00:00Z');
+    const s = stateWith(
+      {
+        expenses: [richExpense({ description: 'Dec lunch', amount: 50, dateKey: '2026-12-09' })],
+        commitments: [
+          {
+            id: 'com-rent',
+            name: 'Hostel',
+            amount: 150,
+            icon: 'home',
+            iconColorClass: '',
+          },
+        ],
+        savingsGoal: 100,
+      },
+      800,
+      true,
+    );
+
+    const dec = computeMetrics(s, '2026-12', dec9Now);
+    expect(dec.remaining).toBe(500);
+
+    // Navigating forward to Jan 2027 while still in Dec 2026 must start clean at RM 0.00
+    const jan = computeMetrics(s, '2027-01', dec9Now);
+    expect(jan.totalIncome).toBe(0);
+    expect(jan.totalCommitments).toBe(0);
+    expect(jan.carryOverAmount).toBe(0);
+    expect(jan.monthlySavingsAllocated).toBe(0);
+    expect(jan.dailySafeToSpend).toBe(0);
+    expect(jan.remaining).toBe(0);
+
+    // Explicit future one-off income is counted without inventing recurring allowance
+    const withFutureIncome = stateWith(
+      {
+        ...s,
+        incomeSources: [
+          {
+            id: 'inc-future-oneoff',
+            name: 'Jan Freelance',
+            monthlyAmount: 300,
+            sourceType: 'part_time',
+            icon: 'payments',
+            isRecurring: false,
+            dateMs: Date.parse('2027-01-05T12:00:00+08:00'),
+            dateKey: '2027-01-05',
+            monthKey: '2027-01',
+          },
+        ],
+      },
+      800,
+      true,
+    );
+    const janWithSavedIncome = computeMetrics(withFutureIncome, '2027-01', dec9Now);
+    expect(janWithSavedIncome.totalIncome).toBe(300);
+    expect(janWithSavedIncome.remaining).toBe(300);
+  });
+});
 

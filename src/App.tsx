@@ -36,6 +36,7 @@ import {
   fsSaveSavingsGoal,
   fsUpdateExpense,
   fsUpdateSettlementStatus,
+  fsUpdateUserAvatar,
   fsUpdateUserFields,
   subscribeUserBudgetData,
 } from './firebaseSync';
@@ -46,6 +47,7 @@ import {
   computeWeeklySummary,
   downloadFullUserDataJson,
   EMPTY_STATE,
+  formatCampusName,
   formatRM,
   getCycleKeyForDate,
   getMalaysiaDateParts,
@@ -341,6 +343,7 @@ export default function App() {
                 onboardingCompleted: profile.onboardingCompleted ?? prev.user.onboardingCompleted,
                 theme: profile.theme ?? prev.user.theme,
                 reminderPrefs: profile.reminderPrefs ?? prev.user.reminderPrefs,
+                avatarUrl: profile.avatarUrl,
                 isGuest: false,
               },
             }));
@@ -437,8 +440,15 @@ export default function App() {
     [state, selectedMonthKey, now],
   );
   const weeklySummary = useMemo(
-    () => computeWeeklySummary(state.expenses, now),
-    [state.expenses, now],
+    () =>
+      computeWeeklySummary(
+        state.expenses,
+        now,
+        selectedMonthKey,
+        state.user.budgetCycleMode,
+        state.user.paydayDay,
+      ),
+    [state.expenses, now, selectedMonthKey, state.user.budgetCycleMode, state.user.paydayDay],
   );
   const alerts = useMemo(
     () => computeAppAlerts(state, metrics, state.lang, now),
@@ -1071,13 +1081,14 @@ export default function App() {
     monthlyAllowance: number;
     carryOverEnabled: boolean;
   }) => {
+    const cleanCampus = formatCampusName(patch.campus) || 'UiTM Kota Kinabalu';
     setState((prev) => ({
       ...prev,
       user: {
         ...prev.user,
         name: patch.name,
         firstName: patch.firstName,
-        campus: patch.campus,
+        campus: cleanCampus,
         paydayDay: patch.paydayDay,
         monthlyAllowance: patch.monthlyAllowance,
         carryOverEnabled: patch.carryOverEnabled,
@@ -1087,7 +1098,7 @@ export default function App() {
       void fsUpdateUserFields(firebaseUid, {
         displayName: patch.name,
         firstName: patch.firstName,
-        campus: patch.campus,
+        campus: cleanCampus,
         paydayDay: patch.paydayDay,
         monthlyAllowance: patch.monthlyAllowance,
         carryOverEnabled: patch.carryOverEnabled,
@@ -1095,6 +1106,28 @@ export default function App() {
     }
     advanceSmartTip();
     showToast(state.lang === 'en' ? 'Profile updated' : 'Profil dikemaskini');
+  };
+
+  const handleUpdateAvatar = async (avatarUrl: string) => {
+    setState((prev) => ({
+      ...prev,
+      user: {
+        ...prev.user,
+        avatarUrl: avatarUrl || undefined,
+      },
+    }));
+    if (firebaseUid) {
+      await fsUpdateUserAvatar(firebaseUid, avatarUrl);
+    }
+    showToast(
+      avatarUrl
+        ? state.lang === 'bm'
+          ? 'Foto profil dikemaskini'
+          : 'Profile photo updated'
+        : state.lang === 'bm'
+          ? 'Foto profil dipadam'
+          : 'Profile photo removed',
+    );
   };
 
   const handleToggleCarryOver = (enabled: boolean) => {
@@ -1229,10 +1262,14 @@ export default function App() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen ambient-canvas flex items-center justify-center">
-        <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3 text-sm font-semibold text-primary">
-          <Loader2 size={18} className="animate-spin shrink-0" aria-hidden="true" />
-          <span>Loading SiswaBajet...</span>
+      <div className="min-h-dvh ambient-canvas flex flex-col items-center justify-center px-4 py-8 gap-4">
+        <div className="w-full max-w-md space-y-3 animate-pulse">
+          <div className="h-12 rounded-2xl bg-surface-container-high/70" />
+          <div className="h-44 rounded-2xl bg-surface-container-low/80" />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="h-24 rounded-2xl bg-surface-container-low/80" />
+            <div className="h-24 rounded-2xl bg-surface-container-low/80" />
+          </div>
         </div>
       </div>
     );
@@ -1244,9 +1281,22 @@ export default function App() {
 
   if (!isDataHydrated) {
     return (
-      <div className="min-h-screen ambient-canvas flex items-center justify-center p-6">
-        <div className="glass-card rounded-2xl px-6 py-4 flex items-center gap-3 text-sm font-semibold text-primary">
-          <Loader2 size={18} className="animate-spin shrink-0" aria-hidden="true" />
+      <div className="min-h-dvh ambient-canvas px-4 py-6 flex flex-col gap-4 max-w-3xl mx-auto">
+        <div className="flex items-center justify-between animate-pulse">
+          <div className="space-y-2">
+            <div className="h-5 w-32 rounded-lg bg-surface-container-high/80" />
+            <div className="h-3.5 w-44 rounded-lg bg-surface-container-low" />
+          </div>
+          <div className="w-11 h-11 rounded-xl bg-surface-container-low" />
+        </div>
+        <div className="h-14 rounded-2xl bg-surface-container-low animate-pulse" />
+        <div className="h-52 rounded-2xl bg-surface-container-high/55 animate-pulse" />
+        <div className="grid grid-cols-2 gap-3 animate-pulse">
+          <div className="h-24 rounded-2xl bg-surface-container-low" />
+          <div className="h-24 rounded-2xl bg-surface-container-low" />
+        </div>
+        <div className="flex items-center justify-center gap-2 text-xs font-semibold text-on-surface-variant pt-2">
+          <Loader2 size={15} className="animate-spin text-primary shrink-0" aria-hidden="true" />
           <span>{state.lang === 'bm' ? 'Memuatkan bajet anda...' : 'Loading your budget...'}</span>
         </div>
       </div>
@@ -1276,18 +1326,8 @@ export default function App() {
       <AppShell
         lang={state.lang}
         now={now}
-        todayMonthKey={currentPeriodKey}
         selectedMonthKey={selectedMonthKey}
         cycleMode={state.user.budgetCycleMode}
-        paydayDay={state.user.paydayDay}
-        onShiftMonth={(delta) => {
-          setSelectedMonthKey((prev) => shiftMonthKey(prev, delta));
-          advanceSmartTip();
-        }}
-        onBackToCurrentMonth={() => {
-          setSelectedMonthKey(currentPeriodKey);
-          advanceSmartTip();
-        }}
         activeTab={activeTab}
         breadcrumbCurrent={breadcrumbCurrent}
         breadcrumbParent={breadcrumbParent}
@@ -1316,12 +1356,10 @@ export default function App() {
       >
         <Suspense
           fallback={
-            <div
-              className="flex items-center justify-center py-24"
-              role="status"
-              aria-live="polite"
-            >
-              <Loader2 size={26} className="animate-spin text-primary" aria-hidden="true" />
+            <div className="flex flex-col gap-4 animate-pulse" role="status" aria-live="polite">
+              <div className="h-14 rounded-2xl bg-surface-container-low" />
+              <div className="h-44 rounded-2xl bg-surface-container-low" />
+              <div className="h-32 rounded-2xl bg-surface-container-low" />
               <span className="sr-only">{state.lang === 'bm' ? 'Memuatkan…' : 'Loading…'}</span>
             </div>
           }
@@ -1332,6 +1370,7 @@ export default function App() {
               firstName={state.user.firstName}
               campus={state.user.campus}
               now={now}
+              todayMonthKey={currentPeriodKey}
               selectedMonthKey={selectedMonthKey}
               cycleMode={state.user.budgetCycleMode}
               paydayDay={state.user.paydayDay}
@@ -1341,6 +1380,7 @@ export default function App() {
               onboardingCompleted={state.user.onboardingCompleted}
               budgetLimitsEnabled={state.user.budgetLimitsEnabled}
               dailySafeToSpendEnabled={state.user.dailySafeToSpendEnabled}
+              carryOverEnabled={state.user.carryOverEnabled}
               dailySafeToSpend={metrics.dailySafeToSpend}
               leftToday={metrics.leftToday}
               daysInMonth={metrics.daysInMonth}
@@ -1363,6 +1403,10 @@ export default function App() {
               alerts={alerts}
               smartTip={smartTip}
               onCycleSmartTip={advanceSmartTip}
+              onShiftMonth={(delta) => {
+                setSelectedMonthKey((prev) => shiftMonthKey(prev, delta));
+                advanceSmartTip();
+              }}
               onNavigate={(tab) => {
                 if (tab !== activeTab) advanceSmartTip();
                 setActiveTab(tab);
@@ -1435,11 +1479,21 @@ export default function App() {
           {activeTab === 'insights' && (
             <InsightsView
               lang={state.lang}
+              todayMonthKey={currentPeriodKey}
               selectedMonthKey={selectedMonthKey}
+              cycleMode={state.user.budgetCycleMode}
+              paydayDay={state.user.paydayDay}
               cycleRange={metrics.cycleRange}
               isPastMonth={metrics.isPastMonth}
               hasPeriodRecords={metrics.hasPeriodRecords}
-              onBackToCurrentMonth={() => setSelectedMonthKey(currentPeriodKey)}
+              onShiftMonth={(delta) => {
+                setSelectedMonthKey((prev) => shiftMonthKey(prev, delta));
+                advanceSmartTip();
+              }}
+              onBackToCurrentMonth={() => {
+                setSelectedMonthKey(currentPeriodKey);
+                advanceSmartTip();
+              }}
               totalIncome={metrics.totalIncome}
               totalSpent={metrics.totalSpent}
               dailySafeToSpend={metrics.dailySafeToSpend}
@@ -1490,6 +1544,7 @@ export default function App() {
               onSaveSavingsGoal={handleSaveSavingsGoal}
               onDeleteSavingsGoal={handleDeleteSavingsGoal}
               onUpdateProfile={handleUpdateProfile}
+              onUpdateAvatar={handleUpdateAvatar}
               onDownloadAllData={() => {
                 downloadFullUserDataJson(state);
                 showToast(

@@ -132,21 +132,22 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
       <section
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-2xl glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl shadow-2xl border border-surface-container-lowest/70 flex flex-col max-h-[94dvh] sm:max-h-[88dvh] pb-[env(safe-area-inset-bottom)] sm:pb-0 overflow-hidden"
+        className="w-full max-w-2xl glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl shadow-2xl border border-surface-container-lowest/70 flex flex-col max-h-[85dvh] pb-[env(safe-area-inset-bottom)] sm:pb-0 overflow-hidden sheet-enter"
       >
+        <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto mt-2.5 sm:hidden shrink-0" />
         {/* Header */}
-        <div className="px-6 py-4 border-b border-outline-variant/30 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
+        <div className="px-4 sm:px-6 py-3.5 border-b border-outline-variant/30 flex items-center justify-between shrink-0 gap-2">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center shrink-0 shadow-sm">
               <Bot size={20} aria-hidden="true" />
             </div>
-            <div>
-              <h2 className="text-base font-bold text-on-surface">
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-on-surface truncate">
                 {lang === 'en' ? 'Personal Budget Assistant' : 'Pembantu Bajet Peribadi'}
               </h2>
-              <p className="text-xs text-on-surface-variant flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
-                <span>
+              <p className="text-xs text-on-surface-variant flex items-center gap-1.5 truncate">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse shrink-0"></span>
+                <span className="truncate">
                   {lang === 'en'
                     ? 'Gemini 3.5 Flash Lite • Live Math & Advice'
                     : 'Gemini 3.5 Flash Lite • Pengiraan & Nasihat'}
@@ -154,13 +155,13 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               aria-label={lang === 'en' ? 'Clear conversation' : 'Kosongkan perbualan'}
               onClick={clearChat}
               title={lang === 'en' ? 'Clear conversation' : 'Kosongkan perbualan'}
-              className="w-9 h-9 rounded-full bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors"
+              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors"
             >
               <Trash2 size={16} aria-hidden="true" />
             </button>
@@ -168,7 +169,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
               type="button"
               aria-label={lang === 'en' ? 'Close' : 'Tutup'}
               onClick={onClose}
-              className="w-9 h-9 rounded-full bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors"
+              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors"
             >
               <X size={18} aria-hidden="true" />
             </button>
@@ -298,13 +299,13 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                 ? 'e.g. I have RM50 left. Can I survive for two weeks?'
                 : 'cth. Saya ada baki RM50. Bolehkah bertahan dua minggu?'
             }
-            className="flex-1 min-h-[46px] px-4 rounded-xl bg-surface-container-low/70 border border-outline-variant/60 text-sm focus:outline-none focus:border-primary text-on-surface placeholder:text-outline"
+            className="flex-1 min-w-0 min-h-[48px] px-4 rounded-xl bg-surface-container-low/70 border border-outline-variant/60 text-base sm:text-sm focus:outline-none focus:border-primary text-on-surface placeholder:text-outline"
           />
           <button
             type="submit"
             aria-label={lang === 'en' ? 'Send message' : 'Hantar mesej'}
             disabled={loading || !input.trim()}
-            className="min-h-[46px] px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container disabled:opacity-50 flex items-center gap-1.5 shrink-0 shadow-sm"
+            className="min-h-[48px] min-w-[48px] px-4 sm:px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container disabled:opacity-50 flex items-center justify-center gap-1.5 shrink-0 shadow-sm"
           >
             <Send size={17} aria-hidden="true" />
             <span className="hidden sm:inline">{lang === 'bm' ? 'Hantar' : 'Send'}</span>

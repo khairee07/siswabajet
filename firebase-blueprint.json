@@ -26,6 +26,10 @@
           "minLength": 1,
           "maxLength": 80
         },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 70000
+        },
         "lang": {
           "type": "string",
           "enum": ["en", "bm"]

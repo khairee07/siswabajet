@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Delete, PlusCircle, Sparkles, X } from 'lucide-react';
 import { t, translateCategory } from '../i18n';
 import {
@@ -84,7 +84,6 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   const amountInputRef = useRef<HTMLInputElement | null>(null);
   const addAnotherBtnRef = useRef<HTMLButtonElement | null>(null);
 
-  // Reset ALL fields every single time the modal opens
   useEffect(() => {
     if (!isOpen) return;
     if (editingExpense) {
@@ -111,7 +110,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
 
     const timer = window.setTimeout(() => {
       amountInputRef.current?.focus();
-    }, 50);
+    }, 60);
     return () => window.clearTimeout(timer);
   }, [isOpen, editingExpense, defaultDateKey, categories]);
 
@@ -235,7 +234,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-on-background/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-on-background/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -245,20 +244,21 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="quick-add-saved-title"
-          className="w-full max-w-md bg-surface-container-lowest/95 backdrop-blur-xl rounded-t-3xl sm:rounded-2xl border border-outline-variant/40 shadow-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col gap-5 sm:my-auto max-h-[92dvh] overflow-y-auto text-center"
+          className="w-full max-w-md bg-surface-container-lowest/98 backdrop-blur-xl rounded-t-3xl sm:rounded-2xl border border-outline-variant/40 shadow-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-5 sm:my-auto max-h-[85dvh] overflow-y-auto text-center sheet-enter"
         >
+          <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 sm:hidden" />
           <div className="flex justify-end">
             <button
               type="button"
               aria-label={lang === 'bm' ? 'Tutup modal' : 'Close modal'}
               onClick={onClose}
-              className="w-9 h-9 rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface-variant flex items-center justify-center transition-all"
+              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface-variant flex items-center justify-center transition-all"
             >
               <X size={18} />
             </button>
           </div>
 
-          <div className="flex flex-col items-center gap-2 -mt-2">
+          <div className="flex flex-col items-center gap-2 -mt-4">
             <div className="w-14 h-14 rounded-2xl bg-success/15 text-success flex items-center justify-center">
               <CheckCircle2 size={30} />
             </div>
@@ -268,13 +268,13 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
             <p className="text-2xl font-bold text-primary tabular-nums">
               {formatRM(savedConfirmation.amount)}
             </p>
-            <p className="text-xs text-on-surface-variant">
+            <p className="text-sm text-on-surface-variant">
               {savedConfirmation.description} ·{' '}
               {translateCategory(lang, savedConfirmation.category, savedCategoryObj?.nameBm)} ·{' '}
               {savedConfirmation.paymentMethod}
             </p>
             {sessionAddedCount > 1 && (
-              <span className="mt-1 px-2.5 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed-variant text-[11px] font-semibold tabular-nums">
+              <span className="mt-1 px-2.5 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed-variant text-xs font-semibold tabular-nums">
                 {lang === 'bm'
                   ? `${sessionAddedCount} perbelanjaan ditambah`
                   : `${sessionAddedCount} expenses added`}
@@ -287,7 +287,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               ref={addAnotherBtnRef}
               type="button"
               onClick={handleAddAnother}
-              className="flex-1 min-h-[46px] px-4 rounded-xl bg-primary hover:bg-primary-container text-on-primary text-sm font-semibold shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.99] whitespace-nowrap"
+              className="flex-1 min-h-[48px] px-4 rounded-xl bg-primary hover:bg-primary-container text-on-primary text-sm font-semibold shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.99] whitespace-nowrap"
             >
               <PlusCircle size={18} />
               <span>{lang === 'bm' ? 'Tambah lagi' : 'Add another'}</span>
@@ -295,7 +295,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[46px] px-5 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface text-sm font-semibold transition-all whitespace-nowrap"
+              className="min-h-[48px] px-5 rounded-xl bg-surface-container-low hover:bg-surface-container text-on-surface text-sm font-semibold transition-all whitespace-nowrap"
             >
               {lang === 'bm' ? 'Selesai' : 'Done'}
             </button>
@@ -307,15 +307,17 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="quick-add-modal-title"
-          className="w-full max-w-lg bg-surface-container-lowest/95 backdrop-blur-xl rounded-t-3xl sm:rounded-2xl border border-outline-variant/40 shadow-2xl p-5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col gap-4 sm:my-auto max-h-[92dvh] overflow-y-auto"
+          className="w-full max-w-lg bg-surface-container-lowest/98 backdrop-blur-xl rounded-t-3xl sm:rounded-2xl border border-outline-variant/40 shadow-2xl p-5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 sm:my-auto max-h-[85dvh] overflow-y-auto sheet-enter"
         >
+          <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-1.5 sm:hidden" />
+
           {/* Modal Header */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-primary-fixed/60 flex items-center justify-center text-primary">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-primary-fixed/60 flex items-center justify-center text-primary shrink-0">
                 <PlusCircle size={22} />
               </div>
-              <h2 id="quick-add-modal-title" className="text-[20px] leading-7 font-bold text-on-surface">
+              <h2 id="quick-add-modal-title" className="text-lg sm:text-[20px] leading-7 font-bold text-on-surface truncate">
                 {editingExpense
                   ? lang === 'bm'
                     ? 'Sunting Perbelanjaan'
@@ -327,13 +329,13 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               type="button"
               aria-label={lang === 'bm' ? 'Tutup modal' : 'Close modal'}
               onClick={onClose}
-              className="w-10 h-10 rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface-variant flex items-center justify-center transition-all"
+              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low hover:bg-surface-container text-on-surface-variant flex items-center justify-center transition-all shrink-0"
             >
               <X size={18} />
             </button>
           </div>
 
-          {/* Amount Input with RM prefix, empty placeholder="0.00", inputMode="decimal", auto-focused */}
+          {/* 1. Large RM Amount Input FIRST */}
           <div className="bg-surface-container-low/80 rounded-2xl py-3.5 px-5 border border-outline-variant/40 flex flex-col items-center justify-center">
             <label htmlFor="quick-add-amount" className="text-xs font-semibold text-on-surface-variant mb-1">
               {t(lang, 'amount')} (RM)
@@ -363,17 +365,17 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
             </p>
           )}
 
-          {/* Category Chips */}
-          <div className="flex flex-col gap-1.5">
+          {/* 2. Category Icon Grid */}
+          <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-on-surface-variant">
                 {t(lang, 'category')}
               </span>
               {autoSuggestedCat && category === autoSuggestedCat && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary-fixed/60 text-on-primary-fixed-variant text-[10px] font-semibold">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary-fixed/60 text-on-primary-fixed-variant text-[11px] font-semibold">
                   <Sparkles size={10} />
                   <span>
-                    {lang === 'bm' ? 'Auto' : 'Auto'}:{' '}
+                    Auto:{' '}
                     {translateCategory(
                       lang,
                       autoSuggestedCat,
@@ -383,7 +385,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap gap-2 max-h-28 overflow-y-auto py-0.5">
+            <div className="grid grid-cols-4 gap-2">
               {categories.map((cat) => {
                 const active = category === cat.name;
                 return (
@@ -395,17 +397,53 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                       setCategoryTouchedManually(true);
                       setAutoSuggestedCat(null);
                     }}
-                    className={`min-h-[38px] px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 whitespace-nowrap ${
+                    className={`min-h-[60px] px-1.5 py-2 rounded-xl flex flex-col items-center justify-center gap-1.5 transition-all active:scale-95 min-w-0 border ${
                       active
-                        ? 'bg-primary text-on-primary shadow-sm'
-                        : 'bg-surface-container-lowest border border-outline-variant/60 text-on-surface-variant hover:bg-surface-container-low'
+                        ? 'bg-primary-fixed/65 border-primary text-primary shadow-xs ring-1 ring-primary/30'
+                        : 'bg-surface-container-lowest border-outline-variant/50 text-on-surface-variant hover:bg-surface-container-low'
                     }`}
                   >
-                    <CategoryIcon icon={cat.icon} size={15} />
-                    <span>{translateCategory(lang, cat.name, cat.nameBm)}</span>
+                    <span
+                      className="w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0"
+                      style={{ backgroundColor: cat.color || '#00685f' }}
+                    >
+                      <CategoryIcon icon={cat.icon} size={14} />
+                    </span>
+                    <span className="text-[11px] font-semibold truncate max-w-full leading-tight">
+                      {translateCategory(lang, cat.name, cat.nameBm).split(' ')[0]}
+                    </span>
                   </button>
                 );
               })}
+            </div>
+          </div>
+
+          {/* 3. Date & Note */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="expense-date" className="text-xs font-semibold text-on-surface-variant">
+                {t(lang, 'date')}
+              </label>
+              <input
+                id="expense-date"
+                type="date"
+                value={dateKey}
+                onChange={(e) => setDateKey(e.target.value)}
+                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface text-base sm:text-sm focus:outline-none focus:border-primary"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label htmlFor="expense-description" className="text-xs font-semibold text-on-surface-variant">
+                {t(lang, 'description')}
+              </label>
+              <input
+                id="expense-description"
+                type="text"
+                value={description}
+                onChange={(e) => handleDescriptionChange(e.target.value)}
+                placeholder={lang === 'en' ? 'e.g. Nasi lemak kafe' : 'cth. Nasi lemak kafe'}
+                className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline text-base sm:text-sm focus:outline-none focus:border-primary"
+              />
             </div>
           </div>
 
@@ -422,7 +460,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                     key={pm}
                     type="button"
                     onClick={() => setPaymentMethod(pm)}
-                    className={`min-h-[38px] px-3 py-1.5 rounded-full text-xs font-semibold transition-all active:scale-95 whitespace-nowrap ${
+                    className={`min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all active:scale-95 whitespace-nowrap ${
                       active
                         ? 'bg-primary text-on-primary shadow-sm'
                         : 'bg-surface-container-lowest border border-outline-variant/60 text-on-surface-variant hover:bg-surface-container-low'
@@ -435,41 +473,12 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
             </div>
           </div>
 
-          {/* Date & Note */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1">
-              <label htmlFor="expense-date" className="text-xs font-semibold text-on-surface-variant">
-                {t(lang, 'date')}
-              </label>
-              <input
-                id="expense-date"
-                type="date"
-                value={dateKey}
-                onChange={(e) => setDateKey(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface text-sm focus:outline-none focus:border-primary"
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label htmlFor="expense-description" className="text-xs font-semibold text-on-surface-variant">
-                {t(lang, 'description')}
-              </label>
-              <input
-                id="expense-description"
-                type="text"
-                value={description}
-                onChange={(e) => handleDescriptionChange(e.target.value)}
-                placeholder={lang === 'en' ? 'e.g. Nasi lemak kafe' : 'cth. Nasi lemak kafe'}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline text-sm focus:outline-none focus:border-primary"
-              />
-            </div>
-          </div>
-
           {/* One-off Toggle */}
           <div className="flex items-center justify-between gap-4 py-0.5">
             <button
               type="button"
               onClick={() => setIsOneOff((v) => !v)}
-              className="text-xs sm:text-sm text-on-surface text-left cursor-pointer select-none"
+              className="text-sm text-on-surface text-left cursor-pointer select-none min-h-[44px] flex items-center"
             >
               {t(lang, 'one_off_label')}
             </button>
@@ -478,12 +487,12 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               role="switch"
               aria-checked={isOneOff}
               onClick={() => setIsOneOff((v) => !v)}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
+              className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
                 isOneOff ? 'bg-primary' : 'bg-outline-variant'
               }`}
             >
               <span
-                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-surface-container-lowest shadow-sm transition duration-200 ${
+                className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-surface-container-lowest shadow-sm transition duration-200 ${
                   isOneOff ? 'translate-x-5' : 'translate-x-0'
                 }`}
               />
@@ -498,7 +507,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                 type="button"
                 aria-label={key === 'backspace' ? 'Backspace' : key}
                 onClick={() => handleKeypad(key)}
-                className="min-h-[42px] rounded-xl bg-surface-container-low/80 hover:bg-surface-container text-on-surface text-base font-semibold tabular-nums flex items-center justify-center transition-all active:scale-95"
+                className="min-h-[44px] rounded-xl bg-surface-container-low/80 hover:bg-surface-container text-on-surface text-base font-semibold tabular-nums flex items-center justify-center transition-all active:scale-95"
               >
                 {key === 'backspace' ? (
                   <Delete size={18} className="text-on-surface-variant" />
@@ -509,12 +518,12 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
             ))}
           </div>
 
-          {/* Save Button */}
+          {/* Big Save Button */}
           <button
             type="submit"
-            className="w-full min-h-[46px] rounded-xl bg-primary hover:bg-primary-container text-on-primary text-sm font-semibold shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.99] whitespace-nowrap"
+            className="w-full min-h-[48px] rounded-xl bg-primary hover:bg-primary-container text-on-primary text-base font-semibold shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.99] whitespace-nowrap shrink-0"
           >
-            <CheckCircle2 size={18} />
+            <CheckCircle2 size={19} />
             <span>
               {editingExpense
                 ? lang === 'bm'

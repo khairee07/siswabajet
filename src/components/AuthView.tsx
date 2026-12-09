@@ -218,24 +218,24 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
   }
 
   return (
-    <div className="min-h-screen ambient-canvas text-on-surface flex flex-col relative overflow-x-clip">
+    <div className="min-h-dvh ambient-canvas text-on-surface flex flex-col relative overflow-x-clip">
       {/* TopAppBar */}
-      <header className="sticky top-0 z-40 flex justify-between items-center w-full px-6 py-2.5 bg-surface/80 backdrop-blur-md shadow-sm">
-        <div className="flex items-center gap-2">
-          <div className="w-10 h-10 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center shadow-sm">
+      <header className="sticky top-0 z-40 flex justify-between items-center w-full px-4 sm:px-6 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 bg-surface/85 backdrop-blur-md shadow-sm">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center shadow-sm shrink-0">
             <Wallet size={20} aria-hidden="true" />
           </div>
-          <span className="text-[22px] leading-7 tracking-[-0.01em] font-bold text-primary whitespace-nowrap shrink-0">
+          <span className="text-[20px] sm:text-[22px] leading-7 tracking-[-0.01em] font-bold text-primary whitespace-nowrap shrink-0">
             {t(lang, 'brand')}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             aria-label="Switch language"
             onClick={onToggleLang}
-            className="min-h-[40px] px-3.5 rounded-full glass-card flex items-center gap-1.5 text-xs font-semibold text-on-surface hover:bg-surface-container/60 active:scale-95 transition-all whitespace-nowrap shrink-0"
+            className="min-h-[44px] px-3.5 rounded-full glass-card flex items-center gap-1.5 text-xs font-semibold text-on-surface hover:bg-surface-container/60 active:scale-95 transition-all whitespace-nowrap shrink-0"
           >
             <Languages size={15} className="text-primary" aria-hidden="true" />
             <span className={lang === 'bm' ? 'text-primary font-bold' : 'text-on-surface-variant'}>
@@ -250,12 +250,12 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
       </header>
 
       {/* Main Centered Split-Card Layout */}
-      <main className="relative z-10 flex-1 flex items-center justify-center px-6 py-8">
-        <div className="w-full max-w-5xl rounded-2xl glass-card overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-6 py-5 sm:py-8">
+        <div className="w-full max-w-5xl rounded-2xl glass-card overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-w-0">
           {/* Left Column */}
-          <section className="lg:col-span-6 p-8 flex flex-col justify-between bg-surface-container-low/60">
+          <section className="lg:col-span-6 p-5 sm:p-8 flex flex-col justify-between bg-surface-container-low/60 min-w-0">
             <div>
-              <div className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-primary-fixed/60 text-on-primary-fixed-variant text-xs font-semibold mb-6">
+              <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-primary-fixed/60 text-on-primary-fixed-variant text-xs font-semibold mb-4 sm:mb-6">
                 <GraduationCap size={15} aria-hidden="true" />
                 <span>{t(lang, 'campus_badge')}</span>
               </div>
@@ -308,7 +308,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
           </section>
 
           {/* Right Column: Google + Email/Password Sign In / Sign Up */}
-          <section className="lg:col-span-6 p-8 flex flex-col justify-center bg-surface-container-lowest/90">
+          <section className="lg:col-span-6 p-5 sm:p-8 flex flex-col justify-center bg-surface-container-lowest/90 min-w-0">
             <div
               aria-label="Authentication mode"
               role="tablist"
@@ -362,7 +362,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
               type="button"
               disabled={loading}
               onClick={handleGoogleSignIn}
-              className="w-full min-h-[46px] mb-4 rounded-xl bg-surface-container-lowest border border-outline-variant hover:bg-surface-container-low text-on-surface text-sm font-semibold flex items-center justify-center gap-2.5 shadow-sm transition-all active:scale-[0.99] disabled:opacity-60"
+              className="w-full min-h-[48px] mb-4 rounded-xl bg-surface-container-lowest border border-outline-variant hover:bg-surface-container-low text-on-surface text-sm font-semibold flex items-center justify-center gap-2.5 shadow-sm transition-all active:scale-[0.99] disabled:opacity-60"
             >
               <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -424,7 +424,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder={lang === 'en' ? 'e.g. Aiman Hakim' : 'cth. Aiman Hakim'}
-                    className="w-full min-h-[44px] px-4 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline text-sm focus:border-primary outline-none"
+                    className="w-full min-h-[48px] px-4 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline text-base sm:text-sm focus:border-primary outline-none"
                   />
                 </div>
               )}
@@ -441,7 +441,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@student.edu.my"
-                  className="w-full min-h-[44px] px-4 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline text-sm focus:border-primary outline-none"
+                  className="w-full min-h-[48px] px-4 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline text-base sm:text-sm focus:border-primary outline-none"
                 />
               </div>
 
@@ -455,7 +455,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
                       type="button"
                       disabled={loading}
                       onClick={handleForgotPassword}
-                      className="text-xs font-semibold text-primary hover:underline disabled:opacity-60"
+                      className="min-h-[36px] text-xs font-semibold text-primary hover:underline disabled:opacity-60"
                     >
                       {t(lang, 'forgot_password')}
                     </button>
@@ -471,13 +471,13 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={lang === 'en' ? 'Minimum 6 characters' : 'Minimum 6 aksara'}
-                    className="w-full min-h-[44px] pl-4 pr-12 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline text-sm focus:border-primary outline-none"
+                    className="w-full min-h-[48px] pl-4 pr-12 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline text-base sm:text-sm focus:border-primary outline-none"
                   />
                   <button
                     type="button"
                     aria-label="Toggle password visibility"
                     onClick={() => setShowPassword((p) => !p)}
-                    className="w-11 h-11 flex items-center justify-center text-outline hover:text-on-surface absolute right-0 top-1/2 -translate-y-1/2"
+                    className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center text-outline hover:text-on-surface absolute right-0.5 top-1/2 -translate-y-1/2"
                   >
                     {showPassword ? (
                       <EyeOff size={18} aria-hidden="true" />
@@ -502,7 +502,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder={lang === 'en' ? 'Re-enter your password' : 'Masukkan semula kata laluan'}
-                    className="w-full min-h-[44px] px-4 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline text-sm focus:border-primary outline-none"
+                    className="w-full min-h-[48px] px-4 rounded-xl bg-surface-container-lowest border border-outline-variant text-on-surface placeholder:text-outline text-base sm:text-sm focus:border-primary outline-none"
                   />
                 </div>
               )}
@@ -510,7 +510,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full min-h-[46px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container active:scale-[0.98] disabled:opacity-60 transition-all shadow-sm flex items-center justify-center gap-2"
+                className="w-full min-h-[48px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container active:scale-[0.98] disabled:opacity-60 transition-all shadow-sm flex items-center justify-center gap-2"
               >
                 <span>
                   {loading
@@ -524,7 +524,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
               </button>
             </form>
 
-            <p className="mt-4 text-[11px] text-center text-on-surface-variant leading-relaxed">
+            <p className="mt-4 text-xs text-center text-on-surface-variant leading-relaxed">
               {lang === 'bm' ? 'Dengan meneruskan, anda bersetuju dengan ' : 'By continuing, you agree to our '}
               <button
                 type="button"
@@ -547,19 +547,19 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
         </div>
       </main>
 
-      <footer className="relative z-10 pb-6 px-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-on-surface-variant">
+      <footer className="relative z-10 pb-[max(1.5rem,env(safe-area-inset-bottom))] px-4 sm:px-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-on-surface-variant">
         <span>SiswaBajet · {lang === 'bm' ? 'Tiada iklan atau penjejakan' : 'No ads or tracking'}</span>
         <button
           type="button"
           onClick={() => setLegalPage('privacy')}
-          className="font-semibold text-primary hover:underline"
+          className="font-semibold text-primary hover:underline min-h-[36px]"
         >
           {lang === 'bm' ? 'Dasar Privasi' : 'Privacy Policy'}
         </button>
         <button
           type="button"
           onClick={() => setLegalPage('terms')}
-          className="font-semibold text-primary hover:underline"
+          className="font-semibold text-primary hover:underline min-h-[36px]"
         >
           {lang === 'bm' ? 'Terma Penggunaan' : 'Terms of Use'}
         </button>

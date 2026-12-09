@@ -106,15 +106,16 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       <section
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-xl glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl shadow-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 max-h-[92dvh] overflow-y-auto"
+        className="w-full max-w-xl glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl shadow-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 max-h-[85dvh] overflow-y-auto sheet-enter"
       >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center">
+        <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-0.5 sm:hidden shrink-0" />
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center shrink-0">
               <ScanLine size={20} aria-hidden="true" />
             </div>
-            <div>
-              <h2 className="text-lg font-bold text-on-surface">{t(lang, 'scan_receipt')}</h2>
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold text-on-surface truncate">{t(lang, 'scan_receipt')}</h2>
               <p className="text-xs text-on-surface-variant">
                 {lang === 'en'
                   ? 'Upload a receipt photo to extract items, SST & service charge'
@@ -126,7 +127,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
             type="button"
             aria-label={lang === 'en' ? 'Close' : 'Tutup'}
             onClick={onClose}
-            className="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:bg-surface-container"
+            className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:bg-surface-container shrink-0"
           >
             <X size={18} aria-hidden="true" />
           </button>
@@ -209,7 +210,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                   });
                   onClose();
                 }}
-                className="flex-1 min-h-[42px] px-4 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container"
+                className="flex-1 min-h-[48px] px-4 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container"
               >
                 {lang === 'en' ? 'Save as Personal Expense' : 'Simpan Sebagai Belanja Peribadi'}
               </button>
@@ -230,7 +231,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                   });
                   onClose();
                 }}
-                className="flex-1 min-h-[42px] px-4 rounded-xl bg-surface-container-lowest border border-primary text-primary text-xs font-semibold hover:bg-primary-fixed/30"
+                className="flex-1 min-h-[48px] px-4 rounded-xl bg-surface-container-lowest border border-primary text-primary text-xs font-semibold hover:bg-primary-fixed/30"
               >
                 {lang === 'en' ? 'Split with Housemates' : 'Bahagi Bersama Rakan Serumah'}
               </button>

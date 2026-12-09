@@ -126,4 +126,20 @@ export const dirtyDozenSecurityCases = [
     payload: { dailySafeToSpendEnabled: 1 },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    name: '17. Unsafe SVG or javascript URI in profile avatarUrl must fail',
+    auth: { uid: 'uid1', email_verified: true },
+    operation: 'update',
+    path: 'users/uid1',
+    payload: { avatarUrl: 'data:image/svg+xml;base64,PHN2Zz4=' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '18. Oversized (>70KB) avatarUrl update must fail',
+    auth: { uid: 'uid1', email_verified: true },
+    operation: 'update',
+    path: 'users/uid1',
+    payload: { avatarUrl: `data:image/jpeg;base64,${'A'.repeat(75000)}` },
+    expected: 'PERMISSION_DENIED',
+  },
 ] as const;

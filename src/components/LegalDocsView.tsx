@@ -95,7 +95,7 @@ export const LegalDocsView: React.FC<LegalDocsViewProps> = ({
               type="button"
               aria-label={isBm ? 'Tutup' : 'Close'}
               onClick={onClose}
-              className="w-9 h-9 rounded-full bg-surface-container-low hover:bg-surface-container flex items-center justify-center text-on-surface"
+              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low hover:bg-surface-container flex items-center justify-center text-on-surface"
             >
               <X size={17} />
             </button>
@@ -328,7 +328,7 @@ export const LegalDocsView: React.FC<LegalDocsViewProps> = ({
   if (variant === 'modal') {
     return (
       <div
-        className="fixed inset-0 z-50 bg-on-background/45 backdrop-blur-sm flex items-center justify-center p-4"
+        className="fixed inset-0 z-50 bg-on-background/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
@@ -336,8 +336,9 @@ export const LegalDocsView: React.FC<LegalDocsViewProps> = ({
         <div
           role="dialog"
           aria-modal="true"
-          className="w-full max-w-2xl glass-card bg-surface-container-lowest/95 rounded-2xl p-6 shadow-2xl max-h-[88vh] overflow-y-auto"
+          className="w-full max-w-2xl glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 shadow-2xl max-h-[85dvh] overflow-y-auto sheet-enter"
         >
+          <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-3 sm:hidden" />
           {content}
         </div>
       </div>
@@ -345,8 +346,8 @@ export const LegalDocsView: React.FC<LegalDocsViewProps> = ({
   }
 
   return (
-    <div className="min-h-screen ambient-canvas text-on-surface px-4 sm:px-6 py-8 flex justify-center">
-      <div className="w-full max-w-3xl glass-card bg-surface-container-lowest/95 rounded-2xl p-6 sm:p-8 shadow-xl h-fit">
+    <div className="min-h-dvh ambient-canvas text-on-surface px-4 sm:px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] flex justify-center">
+      <div className="w-full max-w-3xl glass-card bg-surface-container-lowest/95 rounded-2xl p-5 sm:p-8 shadow-xl h-fit">
         {content}
       </div>
     </div>

@@ -135,7 +135,8 @@ export const GuidedTourModal: React.FC<GuidedTourModalProps> = ({
       aria-modal="true"
       aria-label={isBm ? 'Panduan Ringkas SiswaBajet' : 'SiswaBajet Quick Tour'}
     >
-      <div className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-5 shadow-2xl max-h-[92dvh] overflow-y-auto">
+      <div className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-5 shadow-2xl max-h-[85dvh] overflow-y-auto sheet-enter">
+        <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-0.5 sm:hidden shrink-0" />
         {/* Top bar: Badge + Step count + Skip */}
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-fixed text-on-primary-fixed-variant text-xs font-bold">
@@ -150,7 +151,7 @@ export const GuidedTourModal: React.FC<GuidedTourModalProps> = ({
             type="button"
             onClick={onComplete}
             aria-label={isBm ? 'Langkau panduan' : 'Skip tour'}
-            className="w-9 h-9 rounded-full bg-surface-container-low hover:bg-surface-container flex items-center justify-center text-on-surface-variant"
+            className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low hover:bg-surface-container flex items-center justify-center text-on-surface-variant shrink-0"
           >
             <X size={16} />
           </button>
@@ -213,7 +214,7 @@ export const GuidedTourModal: React.FC<GuidedTourModalProps> = ({
             <button
               type="button"
               onClick={onComplete}
-              className="min-h-[42px] px-4 rounded-xl text-xs font-semibold text-on-surface-variant hover:bg-surface-container"
+              className="min-h-[44px] px-4 rounded-xl text-xs font-semibold text-on-surface-variant hover:bg-surface-container"
             >
               {isBm ? 'Langkau panduan' : 'Skip tour'}
             </button>
@@ -221,7 +222,7 @@ export const GuidedTourModal: React.FC<GuidedTourModalProps> = ({
             <button
               type="button"
               onClick={() => handleStepChange(stepIndex - 1)}
-              className="min-h-[42px] px-4 rounded-xl bg-surface-container-low text-on-surface text-xs font-semibold hover:bg-surface-container inline-flex items-center gap-1.5"
+              className="min-h-[44px] px-4 rounded-xl bg-surface-container-low text-on-surface text-xs font-semibold hover:bg-surface-container inline-flex items-center gap-1.5"
             >
               <ArrowLeft size={14} />
               <span>{isBm ? 'Kembali' : 'Back'}</span>
@@ -232,7 +233,7 @@ export const GuidedTourModal: React.FC<GuidedTourModalProps> = ({
             <button
               type="button"
               onClick={onComplete}
-              className="flex-1 min-h-[44px] px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container inline-flex items-center justify-center gap-2 shadow-sm"
+              className="flex-1 min-h-[48px] px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container inline-flex items-center justify-center gap-2 shadow-sm"
             >
               <CheckCircle2 size={16} />
               <span>{isBm ? 'Selesai & Mula' : 'Finish Tour'}</span>
@@ -241,7 +242,7 @@ export const GuidedTourModal: React.FC<GuidedTourModalProps> = ({
             <button
               type="button"
               onClick={() => handleStepChange(stepIndex + 1)}
-              className="flex-1 min-h-[44px] px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container inline-flex items-center justify-center gap-2 shadow-sm"
+              className="flex-1 min-h-[48px] px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container inline-flex items-center justify-center gap-2 shadow-sm"
             >
               <span>{isBm ? 'Seterusnya' : 'Next'}</span>
               <ArrowRight size={16} />
