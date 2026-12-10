@@ -54,7 +54,10 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
   categories,
   selectedMonthKey,
   cycleRange,
+  isPastMonth = false,
+  hasPeriodRecords = true,
   isLoading = false,
+  onBackToCurrentMonth,
   onEditExpense,
   onDeleteExpense,
   onOpenQuickAdd,
@@ -433,30 +436,38 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
           </div>
           <div className="space-y-1 max-w-sm">
             <p className="text-base font-bold text-on-surface">
-              {expenses.length === 0
-                ? lang === 'en'
-                  ? 'No expenses logged yet'
-                  : 'Tiada perbelanjaan direkodkan lagi'
-                : hasActiveFilters
+              {isPastMonth && !hasPeriodRecords && !hasActiveFilters
+                ? lang === 'bm'
+                  ? `Tiada rekod disimpan untuk ${monthLabel}`
+                  : `No records saved for ${monthLabel}`
+                : expenses.length === 0
                   ? lang === 'en'
-                    ? 'No matching expenses found'
-                    : 'Tiada perbelanjaan sepadan'
-                  : lang === 'en'
-                    ? `No expenses in ${monthLabel}`
-                    : `Tiada perbelanjaan dalam ${monthLabel}`}
+                    ? 'No expenses logged yet'
+                    : 'Tiada perbelanjaan direkodkan lagi'
+                  : hasActiveFilters
+                    ? lang === 'en'
+                      ? 'No matching expenses found'
+                      : 'Tiada perbelanjaan sepadan'
+                    : lang === 'en'
+                      ? `No expenses in ${monthLabel}`
+                      : `Tiada perbelanjaan dalam ${monthLabel}`}
             </p>
             <p className="text-sm text-on-surface-variant">
-              {expenses.length === 0
-                ? lang === 'en'
-                  ? 'Record DuitNow, TNG eWallet, or cash spending in seconds using Add Expense.'
-                  : 'Rekod perbelanjaan DuitNow, TNG eWallet, atau tunai dalam beberapa saat.'
-                : hasActiveFilters
+              {isPastMonth && !hasPeriodRecords && !hasActiveFilters
+                ? lang === 'bm'
+                  ? 'Anda tidak menyimpan sebarang perbelanjaan atau transaksi pada bulan lepas ini.'
+                  : 'You did not save any expenses or transactions in this previous period.'
+                : expenses.length === 0
                   ? lang === 'en'
-                    ? 'Try clearing your search or category filters to see all transactions.'
-                    : 'Cuba kosongkan carian atau penapis kategori untuk melihat semua transaksi.'
-                  : lang === 'en'
-                    ? 'Switch period chips above or add a new expense.'
-                    : 'Tukar penapis tempoh di atas atau tambah perbelanjaan baharu.'}
+                    ? 'Record DuitNow, TNG eWallet, or cash spending in seconds using Add Expense.'
+                    : 'Rekod perbelanjaan DuitNow, TNG eWallet, atau tunai dalam beberapa saat.'
+                  : hasActiveFilters
+                    ? lang === 'en'
+                      ? 'Try clearing your search or category filters to see all transactions.'
+                      : 'Cuba kosongkan carian atau penapis kategori untuk melihat semua transaksi.'
+                    : lang === 'en'
+                      ? 'Switch period chips above or add a new expense.'
+                      : 'Tukar penapis tempoh di atas atau tambah perbelanjaan baharu.'}
             </p>
           </div>
           {hasActiveFilters ? (
@@ -468,14 +479,25 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
               {lang === 'en' ? 'Reset filters' : 'Tetap semula penapis'}
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={onOpenQuickAdd}
-              className="min-h-[44px] px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container inline-flex items-center gap-1.5"
-            >
-              <Plus size={16} />
-              <span>{t(lang, 'quick_add')}</span>
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {isPastMonth && !hasPeriodRecords && onBackToCurrentMonth && (
+                <button
+                  type="button"
+                  onClick={onBackToCurrentMonth}
+                  className="min-h-[44px] px-4 rounded-xl bg-primary-fixed/60 text-on-primary-fixed-variant text-sm font-semibold hover:bg-primary-fixed"
+                >
+                  {t(lang, 'back_to_this_month')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onOpenQuickAdd}
+                className="min-h-[44px] px-5 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container inline-flex items-center gap-1.5"
+              >
+                <Plus size={16} />
+                <span>{t(lang, 'quick_add')}</span>
+              </button>
+            </div>
           )}
         </section>
       ) : (

@@ -21,6 +21,7 @@ import {
 import { t, translateCategory } from '../i18n';
 import {
   formatCampusName,
+  formatCycleLabel,
   formatExpenseDisplayDate,
   formatRM,
   formatShortWeekdayDay,
@@ -102,6 +103,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   paydayDay,
   isCurrentMonth,
   isPastMonth,
+  hasPeriodRecords,
   onboardingCompleted,
   budgetLimitsEnabled = true,
   dailySafeToSpendEnabled = true,
@@ -146,6 +148,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const displayCampus = formatCampusName(campus) || 'UiTM Kota Kinabalu';
   const isFutureMonth = !isCurrentMonth && !isPastMonth;
+  const isEmptyPastMonth = isPastMonth && !hasPeriodRecords;
+  const selectedPeriodLabel = formatCycleLabel(selectedMonthKey, cycleMode, paydayDay, lang);
   const calendarDaysRemaining = daysRemainingAfterToday ?? Math.max(0, daysLeft - 1);
 
   // Highlighted "Safe to spend today": balance / days left (hidden on past & future months)
@@ -205,6 +209,39 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         onShiftMonth={onShiftMonth}
         onBackToCurrentMonth={onBackToCurrentMonth}
       />
+
+      {/* Empty Past Month Notice — clearly tells user nothing was saved for this past month */}
+      {isEmptyPastMonth && (
+        <section
+          role="status"
+          className="glass-card rounded-2xl p-4 sm:p-5 border border-outline-variant/45 bg-surface-container-low/75 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-surface-container-high text-on-surface-variant flex items-center justify-center shrink-0">
+              <Calendar size={19} />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-bold text-on-surface break-words">
+                {lang === 'bm'
+                  ? `Tiada rekod disimpan untuk ${selectedPeriodLabel}`
+                  : `No records saved for ${selectedPeriodLabel}`}
+              </h2>
+              <p className="text-xs sm:text-sm text-on-surface-variant mt-0.5 leading-relaxed">
+                {lang === 'bm'
+                  ? 'Anda tidak menyimpan sebarang perbelanjaan, pendapatan, atau bil dalam tempoh ini.'
+                  : 'You did not save any expenses, income, or bills during this past period.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onBackToCurrentMonth}
+            className="min-h-[44px] px-4 rounded-xl bg-primary-fixed/60 text-on-primary-fixed-variant text-xs sm:text-sm font-semibold hover:bg-primary-fixed transition-colors whitespace-nowrap shrink-0"
+          >
+            {t(lang, 'back_to_this_month')}
+          </button>
+        </section>
+      )}
 
       {/* Onboarding Banner only on active current period */}
       {isCurrentMonth && !onboardingCompleted && totalIncome === 0 && (
@@ -780,23 +817,45 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <Receipt size={22} />
             </div>
             <p className="text-sm font-semibold text-on-surface">
-              {lang === 'en'
-                ? 'No expenses logged yet'
-                : 'Tiada perbelanjaan direkodkan lagi'}
+              {isEmptyPastMonth
+                ? lang === 'bm'
+                  ? `Tiada rekod disimpan untuk ${selectedPeriodLabel}`
+                  : `No records saved for ${selectedPeriodLabel}`
+                : isFutureMonth
+                  ? lang === 'bm'
+                    ? `Tiada rekod lagi untuk ${selectedPeriodLabel}`
+                    : `No records yet for ${selectedPeriodLabel}`
+                  : lang === 'en'
+                    ? 'No expenses logged yet'
+                    : 'Tiada perbelanjaan direkodkan lagi'}
             </p>
             <p className="text-xs sm:text-sm text-on-surface-variant max-w-sm">
-              {lang === 'en'
-                ? 'Tap Add Expense to log your first meal, Grab ride, or bill in seconds.'
-                : 'Tekan Tambah Belanja untuk rekod makanan, tambang Grab, atau bil pertama anda.'}
+              {isEmptyPastMonth
+                ? lang === 'bm'
+                  ? 'Tiada perbelanjaan atau transaksi direkodkan pada bulan lepas ini.'
+                  : 'No expenses or transactions were saved in this previous period.'
+                : lang === 'en'
+                  ? 'Tap Add Expense to log your first meal, Grab ride, or bill in seconds.'
+                  : 'Tekan Tambah Belanja untuk rekod makanan, tambang Grab, atau bil pertama anda.'}
             </p>
-            <button
-              type="button"
-              onClick={onOpenQuickAdd}
-              className="mt-1 min-h-[44px] px-4 rounded-xl bg-primary text-on-primary text-xs sm:text-sm font-semibold hover:bg-primary-container inline-flex items-center gap-1.5"
-            >
-              <Plus size={16} />
-              <span>{t(lang, 'quick_add')}</span>
-            </button>
+            {isEmptyPastMonth ? (
+              <button
+                type="button"
+                onClick={onBackToCurrentMonth}
+                className="mt-1 min-h-[44px] px-4 rounded-xl bg-primary-fixed/60 text-on-primary-fixed-variant text-xs sm:text-sm font-semibold hover:bg-primary-fixed inline-flex items-center gap-1.5"
+              >
+                <span>{t(lang, 'back_to_this_month')}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenQuickAdd}
+                className="mt-1 min-h-[44px] px-4 rounded-xl bg-primary text-on-primary text-xs sm:text-sm font-semibold hover:bg-primary-container inline-flex items-center gap-1.5"
+              >
+                <Plus size={16} />
+                <span>{t(lang, 'quick_add')}</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="flex flex-col gap-2">

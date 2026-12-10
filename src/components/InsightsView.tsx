@@ -59,6 +59,8 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
   cycleMode,
   paydayDay,
   cycleRange,
+  isPastMonth = false,
+  hasPeriodRecords = true,
   onShiftMonth,
   onBackToCurrentMonth,
   totalIncome,
@@ -81,6 +83,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
   const { year } = parseMonthKey(selectedMonthKey);
   const daysInMonth = cycleRange.daysInCycle;
   const monthLabel = formatCycleLabel(selectedMonthKey, cycleMode, paydayDay, lang);
+  const isEmptyPastMonth = isPastMonth && !hasPeriodRecords;
 
   // 1. Category Donut Data
   const circumference = 2 * Math.PI * 46;
@@ -204,9 +207,18 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
     const insights: Array<{ title: string; body: string; tone: 'good' | 'warn' | 'info' }> = [];
     if (totalSpent <= 0) {
       insights.push({
-        title: lang === 'bm' ? 'Belum ada perbelanjaan' : 'No spending yet',
-        body:
-          lang === 'bm'
+        title: isEmptyPastMonth
+          ? lang === 'bm'
+            ? `Tiada rekod disimpan untuk ${monthLabel}`
+            : `No records saved for ${monthLabel}`
+          : lang === 'bm'
+            ? 'Belum ada perbelanjaan'
+            : 'No spending yet',
+        body: isEmptyPastMonth
+          ? lang === 'bm'
+            ? 'Anda tidak menyimpan sebarang perbelanjaan atau pendapatan untuk tempoh lepas ini.'
+            : 'No expenses or income records were saved for this previous period.'
+          : lang === 'bm'
             ? `Rekod perbelanjaan untuk melihat pecahan kategori bagi ${monthLabel}.`
             : `Log an expense to unlock category breakdown insights for ${monthLabel}.`,
         tone: 'info',
@@ -347,16 +359,32 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
                 <PieChartIcon size={20} />
               </div>
               <p className="text-sm font-semibold text-on-surface">
-                {lang === 'bm'
-                  ? `Tiada perbelanjaan dalam ${monthLabel}`
-                  : `No spending recorded for ${monthLabel}`}
+                {isEmptyPastMonth
+                  ? lang === 'bm'
+                    ? `Tiada rekod disimpan untuk ${monthLabel}`
+                    : `No records saved for ${monthLabel}`
+                  : lang === 'bm'
+                    ? `Tiada perbelanjaan dalam ${monthLabel}`
+                    : `No spending recorded for ${monthLabel}`}
               </p>
               <p className="text-xs sm:text-sm text-on-surface-variant max-w-xs">
-                {lang === 'bm'
-                  ? 'Carta pecahan kategori akan muncul selepas anda merekodkan perbelanjaan.'
-                  : 'Your category breakdown ring will populate as soon as you log an expense.'}
+                {isEmptyPastMonth
+                  ? lang === 'bm'
+                    ? 'Tiada transaksi atau rekod bajet disimpan pada bulan lepas ini.'
+                    : 'No transactions or budget records were saved in this previous period.'
+                  : lang === 'bm'
+                    ? 'Carta pecahan kategori akan muncul selepas anda merekodkan perbelanjaan.'
+                    : 'Your category breakdown ring will populate as soon as you log an expense.'}
               </p>
-              {onOpenQuickAdd && (
+              {isEmptyPastMonth ? (
+                <button
+                  type="button"
+                  onClick={onBackToCurrentMonth}
+                  className="mt-1 min-h-[44px] px-4 rounded-xl bg-primary-fixed/60 text-on-primary-fixed-variant text-xs font-semibold hover:bg-primary-fixed"
+                >
+                  {t(lang, 'back_to_this_month')}
+                </button>
+              ) : onOpenQuickAdd ? (
                 <button
                   type="button"
                   onClick={onOpenQuickAdd}
@@ -365,7 +393,7 @@ export const InsightsView: React.FC<InsightsViewProps> = ({
                   <Plus size={14} />
                   <span>{t(lang, 'quick_add')}</span>
                 </button>
-              )}
+              ) : null}
             </div>
           ) : (
             <div className="flex flex-col items-center gap-5 w-full min-w-0">

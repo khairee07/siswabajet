@@ -374,7 +374,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* Mobile Fixed Bottom Tab Bar (5 equal items + safe area bottom) */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-50 grid grid-cols-5 items-center px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-surface/96 backdrop-blur-lg shadow-[0_-4px_20px_-4px_rgba(15,23,42,0.08)] border-t border-outline-variant/30"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 items-center px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-surface/96 backdrop-blur-lg shadow-[0_-4px_20px_-4px_rgba(15,23,42,0.08)] border-t border-outline-variant/30"
       >
         {NAV_ITEMS.map((item) => {
           const isActive = activeTab === item.id;

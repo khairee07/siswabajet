@@ -602,11 +602,11 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
         </p>
       </header>
 
-      {/* Clean 3-Tab Segmented Switcher */}
+      {/* Clean 3-Tab Segmented Switcher — full option names visible on all screens */}
       <div
         role="tablist"
         aria-label={lang === 'bm' ? 'Bahagian Tetapan' : 'Settings Sections'}
-        className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-surface-container-low border border-outline-variant/40"
+        className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-surface-container-low border border-outline-variant/40"
       >
         {tabOptions.map((tab) => {
           const active = settingsTab === tab.id;
@@ -617,14 +617,16 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
               role="tab"
               aria-selected={active}
               onClick={() => setSettingsTab(tab.id)}
-              className={`min-h-[44px] px-2 sm:px-3 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-1.5 min-w-0 ${
+              className={`min-h-[54px] sm:min-h-[44px] py-2 px-1.5 sm:px-3 rounded-xl text-[12px] sm:text-xs font-semibold transition-all flex flex-col sm:flex-row items-center justify-center text-center gap-1 sm:gap-1.5 min-w-0 ${
                 active
                   ? 'bg-primary text-on-primary shadow-sm'
                   : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
               <span className="shrink-0">{tab.icon}</span>
-              <span className="truncate">{lang === 'bm' ? tab.bm : tab.en}</span>
+              <span className="whitespace-normal break-words leading-tight">
+                {lang === 'bm' ? tab.bm : tab.en}
+              </span>
             </button>
           );
         })}
@@ -1563,10 +1565,10 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                     {completedExport === 'xlsx' ? <Check size={18} /> : <FileSpreadsheet size={18} />}
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-on-surface truncate">
+                    <span className="block text-sm font-semibold text-on-surface break-words leading-snug">
                       {lang === 'bm' ? 'Eksport Perbelanjaan (Excel .xlsx)' : 'Export Expenses (Excel .xlsx)'}
                     </span>
-                    <span className="block text-xs text-on-surface-variant truncate mt-0.5">
+                    <span className="block text-xs text-on-surface-variant break-words mt-0.5">
                       {expenses.length === 0
                         ? lang === 'bm'
                           ? 'Tiada rekod untuk dieksport lagi'
@@ -1613,10 +1615,10 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                     {completedExport === 'csv' ? <Check size={18} /> : <Download size={18} />}
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-on-surface truncate">
+                    <span className="block text-sm font-semibold text-on-surface break-words leading-snug">
                       {lang === 'bm' ? 'Eksport Perbelanjaan (CSV)' : 'Export Expenses (CSV)'}
                     </span>
-                    <span className="block text-xs text-on-surface-variant truncate mt-0.5">
+                    <span className="block text-xs text-on-surface-variant break-words mt-0.5">
                       {expenses.length === 0
                         ? lang === 'bm'
                           ? 'Tiada rekod untuk dieksport lagi'
@@ -1654,10 +1656,10 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                     {completedExport === 'json' ? <Check size={18} /> : <FileJson size={18} />}
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-on-surface truncate">
+                    <span className="block text-sm font-semibold text-on-surface break-words leading-snug">
                       {lang === 'bm' ? 'Muat Turun Sandaran Penuh (JSON)' : 'Download Full Backup (JSON)'}
                     </span>
-                    <span className="block text-xs text-on-surface-variant truncate mt-0.5">
+                    <span className="block text-xs text-on-surface-variant break-words mt-0.5">
                       {lang === 'bm'
                         ? 'Semua transaksi, pendapatan, sasaran & bil kumpulan'
                         : 'All expenses, income, savings goals & group bills'}
@@ -1695,10 +1697,10 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                     <Compass size={18} />
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-on-surface truncate">
+                    <span className="block text-sm font-semibold text-on-surface break-words leading-snug">
                       {lang === 'bm' ? 'Ulang Panduan 4-Langkah' : 'Replay 4-Step Guided Tour'}
                     </span>
-                    <span className="block text-xs text-on-surface-variant truncate mt-0.5">
+                    <span className="block text-xs text-on-surface-variant break-words mt-0.5">
                       {lang === 'bm'
                         ? 'Lihat semula fungsi utama papan pemuka, belanja & bil kongsi'
                         : 'Quick walkthrough of Dashboard, Quick Add & Split Bills'}
@@ -1722,10 +1724,10 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                       <ShieldCheck size={17} />
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-sm font-semibold text-on-surface truncate">
+                      <span className="block text-sm font-semibold text-on-surface break-words leading-snug">
                         {lang === 'bm' ? 'Dasar Privasi' : 'Privacy Policy'}
                       </span>
-                      <span className="block text-[11px] text-on-surface-variant truncate">
+                      <span className="block text-[11px] text-on-surface-variant break-words">
                         {lang === 'bm' ? 'Keselamatan data anda' : 'How your data stays safe'}
                       </span>
                     </span>
@@ -1746,10 +1748,10 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                       <FileText size={17} />
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-sm font-semibold text-on-surface truncate">
+                      <span className="block text-sm font-semibold text-on-surface break-words leading-snug">
                         {lang === 'bm' ? 'Terma Penggunaan' : 'Terms of Use'}
                       </span>
-                      <span className="block text-[11px] text-on-surface-variant truncate">
+                      <span className="block text-[11px] text-on-surface-variant break-words">
                         {lang === 'bm' ? 'Garis panduan aplikasi' : 'App usage guidelines'}
                       </span>
                     </span>
@@ -1770,10 +1772,10 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                     <Mail size={17} />
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-on-surface truncate">
+                    <span className="block text-sm font-semibold text-on-surface break-words leading-snug">
                       {lang === 'bm' ? 'Hubungi Sokongan / Lapor Masalah' : 'Contact Support / Report Issue'}
                     </span>
-                    <span className="block text-[11px] text-on-surface-variant truncate">
+                    <span className="block text-[11px] text-on-surface-variant break-all">
                       {SUPPORT_EMAIL}
                     </span>
                   </span>
