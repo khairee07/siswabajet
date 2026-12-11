@@ -8,6 +8,7 @@ import { AppShell } from './components/AppShell';
 import { AuthView } from './components/AuthView';
 import { DashboardView } from './components/DashboardView';
 import { ExitConfirmModal } from './components/ExitConfirmModal';
+import { SplashScreen } from './components/SplashScreen';
 import { ExpensesView } from './components/ExpensesView';
 import { GuidedTourModal } from './components/GuidedTourModal';
 import { OnboardingModal } from './components/OnboardingModal';
@@ -190,6 +191,7 @@ export default function App() {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  const [splashScreenVisible, setSplashScreenVisible] = useState(true);
   const tourCheckedUidRef = useRef<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [undoSnackbar, setUndoSnackbar] = useState<UndoActionState | null>(null);
@@ -1851,6 +1853,13 @@ export default function App() {
 
   return (
     <>
+      {splashScreenVisible && (
+        <SplashScreen
+          lang={state.lang}
+          onFinish={() => setSplashScreenVisible(false)}
+        />
+      )}
+
       <AppShell
         lang={state.lang}
         now={now}
