@@ -14,10 +14,14 @@ import {
   computeMetrics,
   computeNextMonthlyDateKey,
   computeQuickExpenseSuggestions,
+  computeSemesterMetrics,
+  computeUpcomingPayments,
   computeWeeklySummary,
+  computeYearlyReportMetrics,
   DEFAULT_CATEGORIES,
   DEFAULT_REMINDER_PREFS,
   EMPTY_STATE,
+  evaluateSimpleCalculatorInput,
   formatCampusName,
   formatCycleLabel,
   formatExpenseDisplayDate,
@@ -36,11 +40,19 @@ import {
   pickSmartMoneyTip,
   sanitizeShareText,
   shiftMonthKey,
+  STUDENT_CATEGORY_PRESETS,
   suggestCategoryFromHistory,
   SUPPORT_EMAIL,
   validateAmountInput,
 } from './store';
-import type { AppState, BudgetCycleMode, Expense } from './types';
+import type {
+  AcademicReminder,
+  AppState,
+  BudgetCycleMode,
+  Expense,
+  SemesterPlan,
+} from './types';
+import type { DebtRecord } from './debt';
 
 function expense(monthKey: string, amount: number, day = 10): Expense {
   const dateKey = `${monthKey}-${String(day).padStart(2, '0')}`;
@@ -1348,4 +1360,472 @@ describe('mobile polish defaults, campus capitalization, and Nov/Dec/Jan month s
     expect(janWithSavedIncome.remaining).toBe(300);
   });
 });
+
+describe('student-first upgrades: calculator, semesters, upcoming payments, alerts, presets, and exports', () => {
+  it('evaluates safe arithmetic expressions with operator precedence and rejects invalid/injection inputs', () => {
+    expect(evaluateSimpleCalculatorInput('12.50 + 3.50')).toEqual({ value: 16 });
+    expect(evaluateSimpleCalculatorInput('2 + 3 * 4')).toEqual({ value: 14 });
+    expect(evaluateSimpleCalculatorInput('18.90÷3 + 2×1.50')).toEqual({ value: 9.3 });
+    expect(evaluateSimpleCalculatorInput('25 - 10 / 2')).toEqual({ value: 20 });
+
+    expect(evaluateSimpleCalculatorInput('10 / 0')).toEqual({
+      value: null,
+      error: 'division_by_zero',
+    });
+    expect(evaluateSimpleCalculatorInput('alert(1)')).toEqual({
+      value: null,
+      error: 'invalid_characters',
+    });
+    expect(evaluateSimpleCalculatorInput('10 - 25')).toEqual({
+      value: null,
+      error: 'out_of_range',
+    });
+    expect(evaluateSimpleCalculatorInput('200000 + 1')).toEqual({
+      value: null,
+      error: 'out_of_range',
+    });
+  });
+
+  it('computes semester metrics across date ranges while separating budget cap from net cash flow and debts', () => {
+    const now = new Date('2026-10-15T04:00:00Z'); // MYT 2026-10-15
+    const sem: SemesterPlan = {
+      id: 'sem-1',
+      name: 'Sem 1 2026/2027',
+      startDateKey: '2026-09-01',
+      endDateKey: '2026-12-31',
+      budgetAmount: 2400,
+      notes: 'UiTM Semester 1',
+      isActive: true,
+      createdAtMs: 1,
+    };
+
+    const sampleDebts: DebtRecord[] = [
+      {
+        id: 'd1',
+        ownerId: 'u1',
+        direction: 'owed',
+        counterpartyName: 'Ali',
+        counterpartyPhone: '',
+        title: 'Lab coat',
+        notes: '',
+        currency: 'MYR',
+        principalAmount: 100,
+        feeAmount: 0,
+        adjustmentAmount: 0,
+        totalAmount: 100,
+        paidAmount: 20,
+        remainingAmount: 80,
+        paymentCount: 1,
+        lastPaymentAmount: 20,
+        lastPaymentDateKey: '2026-10-05',
+        lastPaymentAtMs: 1,
+        status: 'partially_paid',
+        dueDateKey: '2026-10-20',
+        createdDateKey: '2026-10-01',
+        monthKey: '2026-10',
+        linkedGroupId: '',
+        linkedSettlementId: '',
+        settledAtMs: 0,
+        updatedAtMs: 1,
+        archived: false,
+      },
+      {
+        id: 'd2',
+        ownerId: 'u1',
+        direction: 'lent',
+        counterpartyName: 'Siti',
+        counterpartyPhone: '',
+        title: 'Grab share',
+        notes: '',
+        currency: 'MYR',
+        principalAmount: 45,
+        feeAmount: 0,
+        adjustmentAmount: 0,
+        totalAmount: 45,
+        paidAmount: 0,
+        remainingAmount: 45,
+        paymentCount: 0,
+        lastPaymentAmount: 0,
+        lastPaymentDateKey: '',
+        lastPaymentAtMs: 0,
+        status: 'active',
+        dueDateKey: '2026-10-18',
+        createdDateKey: '2026-10-02',
+        monthKey: '2026-10',
+        linkedGroupId: '',
+        linkedSettlementId: '',
+        settledAtMs: 0,
+        updatedAtMs: 1,
+        archived: false,
+      },
+    ];
+
+    const reminders: AcademicReminder[] = [
+      {
+        id: 'rem-overdue',
+        title: 'Library fine',
+        category: 'other',
+        amount: 15,
+        dueDateKey: '2026-10-10',
+        notes: '',
+        status: 'pending',
+        createdAtMs: 1,
+      },
+      {
+        id: 'rem-upcoming',
+        title: 'Hostel fee',
+        category: 'hostel',
+        amount: 350,
+        dueDateKey: '2026-10-25',
+        notes: '',
+        status: 'pending',
+        createdAtMs: 1,
+      },
+      {
+        id: 'rem-done',
+        title: 'Registration',
+        category: 'registration',
+        amount: 200,
+        dueDateKey: '2026-09-05',
+        notes: '',
+        status: 'completed',
+        createdAtMs: 1,
+      },
+    ];
+
+    const s = stateWith({
+      incomeSources: [
+        {
+          id: 'inc-rec',
+          name: 'Allowance',
+          monthlyAmount: 500,
+          sourceType: 'allowance',
+          icon: 'payments',
+          isRecurring: true,
+          dateMs: Date.parse('2026-09-01T12:00:00+08:00'),
+          dateKey: '2026-09-01',
+          monthKey: 'recurring',
+        },
+        {
+          id: 'inc-oneoff-in',
+          name: 'PTPTN grant',
+          monthlyAmount: 800,
+          sourceType: 'ptptn',
+          icon: 'payments',
+          isRecurring: false,
+          dateMs: Date.parse('2026-09-10T12:00:00+08:00'),
+          dateKey: '2026-09-10',
+          monthKey: '2026-09',
+        },
+        {
+          id: 'inc-oneoff-out',
+          name: 'Old August bonus',
+          monthlyAmount: 999,
+          sourceType: 'other',
+          icon: 'payments',
+          isRecurring: false,
+          dateMs: Date.parse('2026-08-20T12:00:00+08:00'),
+          dateKey: '2026-08-20',
+          monthKey: '2026-08',
+        },
+      ],
+      commitments: [
+        {
+          id: 'c1',
+          name: 'Phone plan',
+          amount: 50,
+          icon: 'wifi',
+          iconColorClass: '',
+        },
+      ],
+      expenses: [
+        richExpense({ description: 'Aug snack', amount: 100, dateKey: '2026-08-31' }),
+        richExpense({ description: 'Sep books', amount: 120, dateKey: '2026-09-12' }),
+        richExpense({ description: 'Oct food', amount: 80, dateKey: '2026-10-14' }),
+      ],
+      academicReminders: reminders,
+    });
+
+    const semMetrics = computeSemesterMetrics(s, sem, now, sampleDebts);
+    expect(semMetrics.monthsCovered).toBe(4);
+    expect(semMetrics.totalIncome).toBe(2800); // 4 * 500 + 800 (excludes Aug 999)
+    expect(semMetrics.totalCommitments).toBe(200); // 4 * 50
+    expect(semMetrics.totalSpent).toBe(200); // 120 + 80 (excludes Aug 100 and debts)
+    expect(semMetrics.netCashFlow).toBe(2400); // 2800 - 200 - 200
+    expect(semMetrics.remainingBudget).toBe(2200); // 2400 cap - 200 spent
+    expect(semMetrics.expenseCount).toBe(2);
+    expect(semMetrics.pendingRemindersCount).toBe(2);
+    expect(semMetrics.overdueRemindersCount).toBe(1);
+    expect(semMetrics.pendingRemindersTotal).toBe(365);
+    expect(semMetrics.activeDebtOwed).toBe(80);
+    expect(semMetrics.activeDebtLent).toBe(45);
+  });
+
+  it('aggregates upcoming payments sorted overdue-first and excludes completed/settled/beyond-window items', () => {
+    const now = new Date('2026-10-15T04:00:00Z'); // MYT 2026-10-15
+    const s = stateWith({
+      academicReminders: [
+        {
+          id: 'rem-1',
+          title: 'Tuition installment',
+          category: 'tuition',
+          amount: 400,
+          dueDateKey: '2026-10-20',
+          notes: '',
+          status: 'pending',
+          createdAtMs: 1,
+        },
+        {
+          id: 'rem-overdue',
+          title: 'Overdue exam fee',
+          category: 'registration',
+          amount: 50,
+          dueDateKey: '2026-10-12',
+          notes: '',
+          status: 'pending',
+          createdAtMs: 1,
+        },
+        {
+          id: 'rem-far',
+          title: 'Future convocation fee',
+          category: 'other',
+          amount: 150,
+          dueDateKey: '2026-12-01',
+          notes: '',
+          status: 'pending',
+          createdAtMs: 1,
+        },
+        {
+          id: 'rem-done',
+          title: 'Paid hostel',
+          category: 'hostel',
+          amount: 300,
+          dueDateKey: '2026-10-16',
+          notes: '',
+          status: 'completed',
+          createdAtMs: 1,
+        },
+      ],
+      recurringItems: [
+        {
+          id: 'rec-1',
+          kind: 'expense',
+          title: 'Digi Prepaid',
+          amount: 35,
+          category: 'Utiliti',
+          paymentMethod: 'DuitNow',
+          frequency: 'monthly',
+          nextDueDateKey: '2026-10-17',
+          dayOfMonth: 17,
+          dayOfWeek: 0,
+          lastGeneratedDateKey: '',
+          active: true,
+        },
+      ],
+      settlements: [
+        {
+          id: 'set-1',
+          groupId: 'g1',
+          fromMemberId: 'm1',
+          fromName: 'Me',
+          fromInitials: 'ME',
+          toMemberId: 'm2',
+          toName: 'Danial',
+          toInitials: 'DA',
+          duitNowPhone: '',
+          amount: 12,
+          description: 'Mamak',
+          status: 'action_needed',
+          dateKey: '2026-10-15',
+        },
+        {
+          id: 'set-2',
+          groupId: 'g1',
+          fromMemberId: 'm1',
+          fromName: 'Me',
+          fromInitials: 'ME',
+          toMemberId: 'm3',
+          toName: 'Hana',
+          toInitials: 'HA',
+          duitNowPhone: '',
+          amount: 20,
+          description: 'Settled',
+          status: 'settled',
+          dateKey: '2026-10-15',
+        },
+      ],
+    });
+
+    const queue = computeUpcomingPayments(s, [], now, 21);
+    expect(queue.map((i) => i.id)).toEqual([
+      'rem:rem-overdue',
+      'set:set-1',
+      'rec:rec-1',
+      'rem:rem-1',
+    ]);
+    expect(queue[0].isOverdue).toBe(true);
+    expect(queue[0].daysUntil).toBe(-3);
+  });
+
+  it('respects custom budgetAlertThresholdPct and generates academic overdue/upcoming alerts', () => {
+    const now = new Date('2026-10-15T04:00:00Z');
+    const base = stateWith(
+      {
+        expenses: [
+          richExpense({ description: 'Lunch', amount: 80, category: 'Makan', dateKey: '2026-10-14' }),
+        ],
+        academicReminders: [
+          {
+            id: 'rem-due-soon',
+            title: 'PTPTN verification',
+            category: 'registration',
+            amount: 0,
+            dueDateKey: '2026-10-17',
+            notes: '',
+            status: 'pending',
+            createdAtMs: 1,
+          },
+        ],
+      },
+      100,
+    );
+
+    const at75 = { ...base, user: { ...base.user, budgetAlertThresholdPct: 75 } };
+    const alerts75 = computeAppAlerts(at75, computeMetrics(at75, '2026-10', now), 'en', now, []);
+    expect(alerts75.some((a) => a.id === 'alert-budget-80')).toBe(true);
+    expect(alerts75.some((a) => a.id === 'alert-academic-soon')).toBe(true);
+
+    const at90 = { ...base, user: { ...base.user, budgetAlertThresholdPct: 90 } };
+    const alerts90 = computeAppAlerts(at90, computeMetrics(at90, '2026-10', now), 'en', now, []);
+    expect(alerts90.some((a) => a.id === 'alert-budget-80')).toBe(false);
+  });
+
+  it('provides 5 unique student category presets and includes semester/reminder fields in JSON backup', () => {
+    expect(STUDENT_CATEGORY_PRESETS).toHaveLength(5);
+    const ids = new Set(STUDENT_CATEGORY_PRESETS.map((p) => p.id));
+    expect(ids.size).toBe(5);
+    STUDENT_CATEGORY_PRESETS.forEach((p) => {
+      expect(p.name.trim().length).toBeGreaterThan(0);
+      expect(p.nameBm.trim().length).toBeGreaterThan(0);
+    });
+
+    const exported = buildFullUserDataExport({
+      ...EMPTY_STATE,
+      user: {
+        ...EMPTY_STATE.user,
+        weeklyBudgetTarget: 150,
+        budgetAlertThresholdPct: 75,
+        activeSemesterId: 'sem-1',
+      },
+      semesters: [
+        {
+          id: 'sem-1',
+          name: 'Sem 2',
+          startDateKey: '2027-03-01',
+          endDateKey: '2027-07-01',
+          budgetAmount: 3000,
+          notes: '',
+          isActive: true,
+          createdAtMs: 1,
+        },
+      ],
+      academicReminders: [
+        {
+          id: 'rem-1',
+          title: 'Hostel',
+          category: 'hostel',
+          amount: 420,
+          dueDateKey: '2027-03-10',
+          notes: '',
+          status: 'pending',
+          createdAtMs: 1,
+        },
+      ],
+    });
+
+    expect(exported.profile.weeklyBudgetTarget).toBe(150);
+    expect(exported.profile.budgetAlertThresholdPct).toBe(75);
+    expect(exported.profile.activeSemesterId).toBe('sem-1');
+    expect(exported.semesters).toHaveLength(1);
+    expect(exported.academicReminders).toHaveLength(1);
+  });
+
+  it('computes yearly income only for active or recorded months without multiplying empty past months by 12', () => {
+    const dec10Now = new Date('2026-12-10T04:00:00Z'); // MYT 2026-12-10 (month 12)
+    const decOnlyUser = stateWith(
+      {
+        incomeSources: [
+          {
+            id: 'inc-rec-250',
+            name: 'Allowance',
+            monthlyAmount: 250,
+            sourceType: 'allowance',
+            icon: 'payments',
+            isRecurring: true,
+            dateMs: Date.parse('2026-12-10T12:00:00+08:00'),
+            dateKey: '2026-12-10',
+            monthKey: 'recurring',
+          },
+        ],
+        commitments: [
+          {
+            id: 'com-1',
+            name: 'Phone',
+            amount: 30,
+            icon: 'wifi',
+            iconColorClass: '',
+          },
+        ],
+        expenses: [richExpense({ description: 'Dec lunch', amount: 15, dateKey: '2026-12-10' })],
+      },
+      0,
+      true,
+    );
+
+    const yearlyDecOnly = computeYearlyReportMetrics(decOnlyUser, 2026, dec10Now);
+    expect(yearlyDecOnly.activeMonthsCount).toBe(1);
+    expect(yearlyDecOnly.income).toBe(250); // NOT 3000 (250 * 12)
+    expect(yearlyDecOnly.commitments).toBe(30); // NOT 360 (30 * 12)
+    expect(yearlyDecOnly.spent).toBe(15);
+    expect(yearlyDecOnly.netCashFlow).toBe(205);
+
+    // Multi-month tracking with carryOverEnabled=true must not double-count carried-over balance
+    const multiMonth = stateWith(
+      {
+        incomeSources: [
+          ...decOnlyUser.incomeSources,
+          {
+            id: 'inc-nov-bonus',
+            name: 'Part-time',
+            monthlyAmount: 100,
+            sourceType: 'part_time',
+            icon: 'payments',
+            isRecurring: false,
+            dateMs: Date.parse('2026-11-15T12:00:00+08:00'),
+            dateKey: '2026-11-15',
+            monthKey: '2026-11',
+          },
+        ],
+        expenses: [
+          richExpense({ description: 'Nov dinner', amount: 20, dateKey: '2026-11-12' }),
+          richExpense({ description: 'Dec lunch', amount: 15, dateKey: '2026-12-10' }),
+        ],
+      },
+      0,
+      true,
+    );
+    const yearlyMulti = computeYearlyReportMetrics(multiMonth, 2026, dec10Now);
+    expect(yearlyMulti.activeMonthsCount).toBe(2);
+    expect(yearlyMulti.income).toBe(600); // 250 (Nov) + 100 (Nov one-off) + 250 (Dec)
+    expect(yearlyMulti.recurringIncome).toBe(500); // 250 + 250
+    expect(yearlyMulti.oneOffIncome).toBe(100);
+    expect(yearlyMulti.spent).toBe(35);
+
+    // Empty past/future years stay at RM 0
+    expect(computeYearlyReportMetrics(decOnlyUser, 2025, dec10Now).income).toBe(0);
+    expect(computeYearlyReportMetrics(decOnlyUser, 2027, dec10Now).income).toBe(0);
+  });
+});
+
+
 

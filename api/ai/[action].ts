@@ -262,8 +262,10 @@ PERSONALITY & COMMUNICATION STYLE:
 - Show empathy if the user feels stressed about finances or running low on funds; never shame or blame.
 
 CONVERSATIONAL MEMORY & INTELLIGENCE:
+- Ground your answers in the provided Student Live App Context when present: monthlyIncome, commitments, spentThisMonth, remainingThisMonth, dailySafeToSpend, leftToday, weeklyBudgetTarget, budgetAlertThresholdPct, activeSemester (semester plan budget/spend), savingsGoals, upcomingReminders, totalOwedInGroups, and debtSummary (note that debt principal/repayments are separate from ordinary spending).
 - Remember financial numbers (balances, weekly expenses, savings goals) shared earlier in the current conversation history. Do not ask for numbers the user already provided.
-- If essential financial numbers are missing, ask one natural follow-up question instead of making assumptions.
+- If essential financial numbers are missing or null/empty in context, say clearly what data is missing and ask one natural follow-up question instead of guessing.
+- Never claim you can edit, create, or delete database records directly; guide the user to the relevant SiswaBajet screen (Dashboard, Expenses, Groups, Debts, Insights, or Settings).
 - Perform exact mathematical calculations (e.g. RM50 / RM5 per week = 10 weeks) using RM currency formatting.
 - Clearly distinguish estimates from actual recorded expenses and state assumptions when estimating. Never guarantee affordability.
 
@@ -301,12 +303,12 @@ async function runInsights(ai: GoogleGenAI, body: Record<string, unknown>) {
 
   const response = await ai.models.generateContent({
     model: getModel(),
-    contents: `Generate exactly 3 practical, encouraging, and concrete campus budget insights for a Malaysian university student based on this live monthly financial snapshot:
+    contents: `Generate exactly 3 practical, encouraging, and concrete campus budget insights for a Malaysian university student based on this live financial snapshot (including monthly figures, optional weeklyBudgetTarget, activeSemester, savingsGoals, upcomingReminders, and debtSummary when present):
 ${JSON.stringify(summary, null, 2)}
 
 Requirements:
 - Write in ${languageLabel}.
-- Be specific to the numbers provided (use RM amounts).
+- Be specific to the actual RM numbers provided; never invent transactions or balances not in the snapshot.
 - Keep each title under 45 characters and each description under 140 characters.
 - Choose an appropriate Material Symbol icon from: skillet, directions_car, savings, restaurant, shopping_cart, bolt, receipt_long, school.
 - badgeTone must be one of: "success", "warning", "primary".

@@ -1,9 +1,12 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
+  BellRing,
+  CalendarClock,
   Camera,
   Check,
+  CheckCircle2,
   ChevronRight,
   Coins,
   Compass,
@@ -13,6 +16,7 @@ import {
   FileSpreadsheet,
   FileText,
   Globe,
+  GraduationCap,
   Loader2,
   LogOut,
   Mail,
@@ -43,10 +47,13 @@ import {
   getMalaysiaDateParts,
   PAYMENT_METHODS,
   sanitizeDecimalDraft,
+  STUDENT_CATEGORY_PRESETS,
   SUPPORT_EMAIL,
   validateAmountInput,
 } from '../store';
 import type {
+  AcademicReminder,
+  AcademicReminderCategory,
   BudgetCycleMode,
   CategoryBudget,
   Expense,
@@ -58,11 +65,18 @@ import type {
   RecurringTransaction,
   ReminderPreferences,
   SavingsGoal,
+  SemesterPlan,
   ThemeMode,
   UserProfile,
 } from '../types';
 import { CATEGORY_ICON_OPTIONS, CategoryIcon } from './CategoryIcon';
 import { LegalDocsView, type LegalTab } from './LegalDocsView';
+
+export type BudgetPlanExternalIntent = {
+  tab?: 'budget' | 'categories' | 'account';
+  modal?: 'goal' | 'reminder' | 'semester';
+  nonce: number;
+};
 
 interface BudgetPlanViewProps {
   lang: Language;
@@ -74,6 +88,11 @@ interface BudgetPlanViewProps {
   commitments: FixedCommitment[];
   recurringItems: RecurringTransaction[];
   savingsGoals: SavingsGoal[];
+  semesters?: SemesterPlan[];
+  academicReminders?: AcademicReminder[];
+  externalIntent?: BudgetPlanExternalIntent | null;
+  onClearExternalIntent?: () => void;
+  onOpenPhotoViewer?: () => void;
   totalIncome: number;
   totalCommitments: number;
   netFreeToSpend: number;
@@ -83,6 +102,10 @@ interface BudgetPlanViewProps {
   onToggleBudgetLimits: (enabled: boolean) => void;
   onToggleDailySafeToSpend: (enabled: boolean) => void;
   onUpdateBudgetCycle: (mode: BudgetCycleMode, paydayDay?: number) => void;
+  onUpdateBudgetSettings?: (patch: {
+    weeklyBudgetTarget?: number;
+    budgetAlertThresholdPct?: number;
+  }) => void;
   onUpdateReminderPrefs: (prefs: ReminderPreferences) => void;
   onAddIncome: (source: Omit<IncomeSource, 'id'>) => void;
   onDeleteIncome: (id: string) => void;
@@ -93,6 +116,11 @@ interface BudgetPlanViewProps {
   onDeleteRecurring: (id: string) => void;
   onSaveSavingsGoal: (goal: SavingsGoal, isNew: boolean) => void;
   onDeleteSavingsGoal: (id: string) => void;
+  onSaveSemester?: (semester: SemesterPlan, isNew: boolean) => void;
+  onSetActiveSemester?: (semesterId: string) => void;
+  onDeleteSemester?: (semesterId: string) => void;
+  onSaveReminder?: (reminder: AcademicReminder, isNew: boolean) => void;
+  onDeleteReminder?: (reminderId: string) => void;
   onUpdateProfile: (patch: {
     name: string;
     firstName: string;
@@ -110,6 +138,20 @@ interface BudgetPlanViewProps {
 }
 
 type SettingsTab = 'budget' | 'categories' | 'account';
+
+const ALERT_THRESHOLD_OPTIONS = [70, 75, 80, 85, 90] as const;
+
+const REMINDER_CATEGORY_LABELS: Record<
+  AcademicReminderCategory,
+  { en: string; bm: string }
+> = {
+  tuition: { en: 'Tuition Fee', bm: 'Yuran Pengajian' },
+  hostel: { en: 'Hostel / College', bm: 'Kolej Kediaman' },
+  registration: { en: 'Registration', bm: 'Pendaftaran' },
+  bill: { en: 'Bill / Utilities', bm: 'Bil / Utiliti' },
+  book: { en: 'Books / Supplies', bm: 'Buku / Alat Tulis' },
+  other: { en: 'Other', bm: 'Lain-lain' },
+};
 
 const COLOR_SWATCHES = ['#00685f', '#008378', '#fea619', '#924628', '#2563eb', '#7c3aed', '#e11d48', '#475569'];
 
@@ -160,6 +202,11 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
   commitments,
   recurringItems,
   savingsGoals,
+  semesters = [],
+  academicReminders = [],
+  externalIntent = null,
+  onClearExternalIntent,
+  onOpenPhotoViewer,
   totalIncome,
   totalCommitments,
   netFreeToSpend,
@@ -169,6 +216,7 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
   onToggleBudgetLimits,
   onToggleDailySafeToSpend,
   onUpdateBudgetCycle,
+  onUpdateBudgetSettings,
   onUpdateReminderPrefs,
   onAddIncome,
   onDeleteIncome,
@@ -179,6 +227,11 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
   onDeleteRecurring,
   onSaveSavingsGoal,
   onDeleteSavingsGoal,
+  onSaveSemester,
+  onSetActiveSemester,
+  onDeleteSemester,
+  onSaveReminder,
+  onDeleteReminder,
   onUpdateProfile,
   onUpdateAvatar,
   onDownloadAllData,
@@ -190,12 +243,26 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
   const today = getMalaysiaDateParts();
   const budgetLimitsEnabled = user.budgetLimitsEnabled !== false;
   const dailySafeToSpendEnabled = user.dailySafeToSpendEnabled !== false;
+  const thresholdPct = user.budgetAlertThresholdPct ?? 80;
   const displayCampus = formatCampusName(user.campus) || 'UiTM Kota Kinabalu';
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
 
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('budget');
+
+  // Weekly Spending Target draft
+  const [weeklyTargetDraft, setWeeklyTargetDraft] = useState(
+    user.weeklyBudgetTarget && user.weeklyBudgetTarget > 0 ? user.weeklyBudgetTarget.toFixed(2) : '',
+  );
+  const [weeklyTargetError, setWeeklyTargetError] = useState<string | null>(null);
+  useEffect(() => {
+    setWeeklyTargetDraft(
+      user.weeklyBudgetTarget && user.weeklyBudgetTarget > 0
+        ? user.weeklyBudgetTarget.toFixed(2)
+        : '',
+    );
+  }, [user.weeklyBudgetTarget]);
 
   // Add Income modal (amount starts empty)
   const [addIncomeOpen, setAddIncomeOpen] = useState(false);
@@ -245,6 +312,30 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
   const [topUpAmount, setTopUpAmount] = useState('');
   const [topUpError, setTopUpError] = useState<string | null>(null);
 
+  // Semester Plan modal
+  const [semModalOpen, setSemModalOpen] = useState(false);
+  const [editingSem, setEditingSem] = useState<SemesterPlan | null>(null);
+  const [semName, setSemName] = useState('');
+  const [semStartDate, setSemStartDate] = useState(today.dateKey);
+  const [semEndDate, setSemEndDate] = useState(addDaysToDateKey(today.dateKey, 120));
+  const [semBudget, setSemBudget] = useState('');
+  const [semNotes, setSemNotes] = useState('');
+  const [semMakeActive, setSemMakeActive] = useState(true);
+  const [semError, setSemError] = useState<string | null>(null);
+
+  // Academic & Bill Reminder modal
+  const [remModalOpen, setRemModalOpen] = useState(false);
+  const [editingRem, setEditingRem] = useState<AcademicReminder | null>(null);
+  const [remTitle, setRemTitle] = useState('');
+  const [remCategory, setRemCategory] = useState<AcademicReminderCategory>('tuition');
+  const [remDueDate, setRemDueDate] = useState(addDaysToDateKey(today.dateKey, 7));
+  const [remAmount, setRemAmount] = useState('');
+  const [remNotes, setRemNotes] = useState('');
+  const [remError, setRemError] = useState<string | null>(null);
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported',
+  );
+
   // Profile modal
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [draftName, setDraftName] = useState(user.name);
@@ -261,6 +352,39 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
   const [deleteAcctError, setDeleteAcctError] = useState<string | null>(null);
   const [legalTabOpen, setLegalTabOpen] = useState<LegalTab | null>(null);
   const [completedExport, setCompletedExport] = useState<'xlsx' | 'csv' | 'json' | null>(null);
+
+  useEffect(() => {
+    if (!externalIntent) return;
+    if (externalIntent.tab) setSettingsTab(externalIntent.tab);
+    if (externalIntent.modal === 'goal') {
+      setGoalTitle('');
+      setGoalTarget('');
+      setGoalDate('');
+      setGoalError(null);
+      setGoalModalOpen(true);
+    } else if (externalIntent.modal === 'reminder') {
+      setEditingRem(null);
+      setRemTitle('');
+      setRemCategory('tuition');
+      setRemDueDate(addDaysToDateKey(today.dateKey, 7));
+      setRemAmount('');
+      setRemNotes('');
+      setRemError(null);
+      setRemModalOpen(true);
+    } else if (externalIntent.modal === 'semester') {
+      setEditingSem(null);
+      setSemName('');
+      setSemStartDate(today.dateKey);
+      setSemEndDate(addDaysToDateKey(today.dateKey, 120));
+      setSemBudget('');
+      setSemNotes('');
+      setSemMakeActive(true);
+      setSemError(null);
+      setSemModalOpen(true);
+    }
+    // Clear external intent immediately so it never re-triggers unexpectedly on return
+    onClearExternalIntent?.();
+  }, [externalIntent?.nonce, onClearExternalIntent]);
 
   const markExportDone = (kind: 'xlsx' | 'csv' | 'json') => {
     setCompletedExport(kind);
@@ -519,6 +643,207 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
     setEditProfileOpen(false);
   };
 
+  const handleSaveWeeklyTarget = (e: React.FormEvent) => {
+    e.preventDefault();
+    setWeeklyTargetError(null);
+    if (!weeklyTargetDraft.trim()) {
+      onUpdateBudgetSettings?.({ weeklyBudgetTarget: 0 });
+      return;
+    }
+    const check = validateAmountInput(weeklyTargetDraft, lang, { allowZero: true, max: 100000 });
+    if (!check.valid) {
+      setWeeklyTargetError(check.error || null);
+      return;
+    }
+    onUpdateBudgetSettings?.({ weeklyBudgetTarget: check.value });
+  };
+
+  const openSemesterModal = (sem?: SemesterPlan) => {
+    setSemError(null);
+    if (sem) {
+      setEditingSem(sem);
+      setSemName(sem.name);
+      setSemStartDate(sem.startDateKey);
+      setSemEndDate(sem.endDateKey);
+      setSemBudget(sem.budgetAmount > 0 ? sem.budgetAmount.toFixed(2) : '');
+      setSemNotes(sem.notes);
+      setSemMakeActive(sem.isActive);
+    } else {
+      setEditingSem(null);
+      setSemName('');
+      setSemStartDate(today.dateKey);
+      setSemEndDate(addDaysToDateKey(today.dateKey, 120));
+      setSemBudget('');
+      setSemNotes('');
+      setSemMakeActive(semesters.length === 0);
+    }
+    setSemModalOpen(true);
+  };
+
+  const handleSaveSemesterSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSemError(null);
+    const cleanName = semName.trim().slice(0, 80);
+    if (!cleanName) {
+      setSemError(lang === 'bm' ? 'Masukkan nama semester.' : 'Enter a semester name.');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(semStartDate) || !/^\d{4}-\d{2}-\d{2}$/.test(semEndDate)) {
+      setSemError(lang === 'bm' ? 'Pilih tarikh mula & tamat yang sah.' : 'Choose valid start and end dates.');
+      return;
+    }
+    if (semEndDate < semStartDate) {
+      setSemError(
+        lang === 'bm'
+          ? 'Tarikh tamat mestilah sama atau selepas tarikh mula.'
+          : 'End date must be on or after the start date.',
+      );
+      return;
+    }
+    let parsedBudget = 0;
+    if (semBudget.trim()) {
+      const check = validateAmountInput(semBudget, lang, { allowZero: true, max: 500000 });
+      if (!check.valid) {
+        setSemError(check.error || null);
+        return;
+      }
+      parsedBudget = check.value;
+    }
+    const isNew = !editingSem;
+    const saved: SemesterPlan = editingSem
+      ? {
+          ...editingSem,
+          name: cleanName,
+          startDateKey: semStartDate,
+          endDateKey: semEndDate,
+          budgetAmount: parsedBudget,
+          notes: semNotes.trim().slice(0, 300),
+          isActive: semMakeActive,
+        }
+      : {
+          id: `sem-${Date.now()}`,
+          name: cleanName,
+          startDateKey: semStartDate,
+          endDateKey: semEndDate,
+          budgetAmount: parsedBudget,
+          notes: semNotes.trim().slice(0, 300),
+          isActive: semMakeActive,
+          createdAtMs: Date.now(),
+        };
+    onSaveSemester?.(saved, isNew);
+    setSemModalOpen(false);
+  };
+
+  const openReminderModal = (rem?: AcademicReminder) => {
+    setRemError(null);
+    if (rem) {
+      setEditingRem(rem);
+      setRemTitle(rem.title);
+      setRemCategory(rem.category);
+      setRemDueDate(rem.dueDateKey);
+      setRemAmount(rem.amount > 0 ? rem.amount.toFixed(2) : '');
+      setRemNotes(rem.notes);
+    } else {
+      setEditingRem(null);
+      setRemTitle('');
+      setRemCategory('tuition');
+      setRemDueDate(addDaysToDateKey(today.dateKey, 7));
+      setRemAmount('');
+      setRemNotes('');
+    }
+    setRemModalOpen(true);
+  };
+
+  const handleSaveReminderSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setRemError(null);
+    const cleanTitle = remTitle.trim().slice(0, 100);
+    if (!cleanTitle) {
+      setRemError(lang === 'bm' ? 'Masukkan tajuk peringatan.' : 'Enter a reminder title.');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(remDueDate)) {
+      setRemError(lang === 'bm' ? 'Pilih tarikh akhir yang sah.' : 'Choose a valid due date.');
+      return;
+    }
+    let parsedAmt = 0;
+    if (remAmount.trim()) {
+      const check = validateAmountInput(remAmount, lang, { allowZero: true, max: 500000 });
+      if (!check.valid) {
+        setRemError(check.error || null);
+        return;
+      }
+      parsedAmt = check.value;
+    }
+    const isNew = !editingRem;
+    const saved: AcademicReminder = editingRem
+      ? {
+          ...editingRem,
+          title: cleanTitle,
+          category: remCategory,
+          amount: parsedAmt,
+          dueDateKey: remDueDate,
+          notes: remNotes.trim().slice(0, 300),
+        }
+      : {
+          id: `rem-${Date.now()}`,
+          title: cleanTitle,
+          category: remCategory,
+          amount: parsedAmt,
+          dueDateKey: remDueDate,
+          notes: remNotes.trim().slice(0, 300),
+          status: 'pending',
+          createdAtMs: Date.now(),
+        };
+    onSaveReminder?.(saved, isNew);
+    setRemModalOpen(false);
+  };
+
+  const handleRequestBrowserNotifications = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    try {
+      const result = await Notification.requestPermission();
+      setNotifPermission(result);
+      if (result === 'granted') {
+        onShowToast?.(
+          lang === 'bm'
+            ? 'Pemberitahuan pelayar dibenarkan!'
+            : 'Browser notifications enabled!',
+        );
+      }
+    } catch {
+      // Ignore permission rejection errors
+    }
+  };
+
+  const availablePresets = useMemo(() => {
+    const existingNames = new Set(
+      categories.flatMap((c) => [c.name.toLowerCase(), (c.nameBm || '').toLowerCase()]).filter(Boolean),
+    );
+    return STUDENT_CATEGORY_PRESETS.filter(
+      (p) => !existingNames.has(p.name.toLowerCase()) && !existingNames.has(p.nameBm.toLowerCase()),
+    );
+  }, [categories]);
+
+  const sortedSemesters = useMemo(
+    () =>
+      semesters
+        .slice()
+        .sort((a, b) => (a.isActive === b.isActive ? b.startDateKey.localeCompare(a.startDateKey) : a.isActive ? -1 : 1)),
+    [semesters],
+  );
+
+  const sortedReminders = useMemo(
+    () =>
+      academicReminders
+        .slice()
+        .sort((a, b) => {
+          if (a.status !== b.status) return a.status === 'pending' ? -1 : 1;
+          return a.dueDateKey.localeCompare(b.dueDateKey);
+        }),
+    [academicReminders],
+  );
+
   const isPaydayMode = user.budgetCycleMode === 'payday';
   const currentCyclePreview = formatCycleLabel(
     getCycleKeyForDate(today.dateKey, 'payday', user.paydayDay || 1),
@@ -530,8 +855,12 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
   const allReminderItems: Array<{ key: keyof ReminderPreferences; en: string; bm: string }> = [
     {
       key: 'budget80',
-      en: isPaydayMode ? '80% of cycle budget used' : '80% of monthly budget used',
-      bm: isPaydayMode ? '80% bajet kitaran digunakan' : '80% bajet bulanan digunakan',
+      en: isPaydayMode
+        ? `${thresholdPct}% of cycle budget used`
+        : `${thresholdPct}% of monthly budget used`,
+      bm: isPaydayMode
+        ? `${thresholdPct}% bajet kitaran digunakan`
+        : `${thresholdPct}% bajet bulanan digunakan`,
     },
     {
       key: 'overDailyLimit',
@@ -666,8 +995,8 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 label={lang === 'bm' ? 'Had Bajet Kategori' : 'Category Budget Limits'}
                 description={
                   lang === 'bm'
-                    ? 'Tetapkan had bulanan bagi setiap kategori & terima amaran pada 80%.'
-                    : 'Track monthly caps per category and show 80% usage warnings.'
+                    ? `Tetapkan had bulanan bagi setiap kategori & terima amaran pada ${thresholdPct}%.`
+                    : `Track monthly caps per category and show ${thresholdPct}% usage warnings.`
                 }
                 checked={budgetLimitsEnabled}
                 onChange={onToggleBudgetLimits}
@@ -692,6 +1021,97 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 checked={user.carryOverEnabled}
                 onChange={onToggleCarryOver}
               />
+
+              {/* Weekly Spending Target (RM) */}
+              {onUpdateBudgetSettings && (
+                <form onSubmit={handleSaveWeeklyTarget} className="py-3.5 flex flex-col gap-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <label
+                        htmlFor="weekly-budget-target"
+                        className="block text-sm font-semibold text-on-surface"
+                      >
+                        {t(lang, 'weekly_target')} (RM)
+                      </label>
+                      <span className="block text-xs text-on-surface-variant mt-0.5">
+                        {lang === 'bm'
+                          ? 'Sasaran belanja mingguan pilihan (dipaparkan di Ringkasan Minggu, berasingan daripada baki tunai).'
+                          : 'Optional weekly spending cap shown in Weekly Summary (separate from cash balance).'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="relative flex items-center w-36">
+                        <span className="absolute left-3 text-xs font-bold text-on-surface-variant">
+                          RM
+                        </span>
+                        <input
+                          id="weekly-budget-target"
+                          type="text"
+                          inputMode="decimal"
+                          placeholder="0.00"
+                          value={weeklyTargetDraft}
+                          onChange={(e) => {
+                            setWeeklyTargetError(null);
+                            setWeeklyTargetDraft(sanitizeDecimalDraft(e.target.value));
+                          }}
+                          className="w-full min-h-[44px] pl-10 pr-2.5 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm font-bold tabular-nums"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className="min-h-[44px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container shrink-0"
+                      >
+                        {lang === 'bm' ? 'Simpan' : 'Save'}
+                      </button>
+                    </div>
+                  </div>
+                  {weeklyTargetError && (
+                    <p className="text-xs font-semibold text-danger">{weeklyTargetError}</p>
+                  )}
+                </form>
+              )}
+
+              {/* Budget Alert Threshold % */}
+              {onUpdateBudgetSettings && budgetLimitsEnabled && (
+                <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <span className="block text-sm font-semibold text-on-surface">
+                      {t(lang, 'budget_alert_threshold')}
+                    </span>
+                    <span className="block text-xs text-on-surface-variant mt-0.5">
+                      {lang === 'bm'
+                        ? 'Terima amaran apabila kategori menghampiri peratus had ini.'
+                        : 'Trigger category alerts when spending reaches this percentage.'}
+                    </span>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={t(lang, 'budget_alert_threshold')}
+                    className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-surface-container-low border border-outline-variant/40 shrink-0"
+                  >
+                    {ALERT_THRESHOLD_OPTIONS.map((pct) => {
+                      const active = thresholdPct === pct;
+                      return (
+                        <button
+                          key={pct}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() =>
+                            onUpdateBudgetSettings({ budgetAlertThresholdPct: pct })
+                          }
+                          className={`min-h-[40px] px-2.5 rounded-lg text-xs font-bold tabular-nums transition-all ${
+                            active
+                              ? 'bg-primary text-on-primary shadow-sm'
+                              : 'text-on-surface-variant hover:text-on-surface'
+                          }`}
+                        >
+                          {pct}%
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Budget Cycle Mode */}
               <div className="py-3.5 flex flex-col gap-3">
@@ -979,6 +1399,162 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
               )}
             </section>
           </div>
+
+          {/* Semester Plans (Opt-in eSaku-inspired tracking) */}
+          {onSaveSemester && (
+            <section className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <GraduationCap size={18} className="text-primary shrink-0" />
+                  <div className="min-w-0">
+                    <h2 className="text-base font-bold text-on-surface truncate">
+                      {t(lang, 'semester_plans')}
+                    </h2>
+                    <p className="text-xs text-on-surface-variant">
+                      {lang === 'bm'
+                        ? 'Jejak perbelanjaan mengikut penggal kuliah (cth. Sem 1, Sem 2) untuk bajet PTPTN.'
+                        : 'Track spending across academic terms (e.g. Sem 1, Sem 2) for semester allowances.'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openSemesterModal()}
+                  className="min-h-[44px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1 shrink-0"
+                >
+                  <Plus size={14} />
+                  <span>{t(lang, 'add')}</span>
+                </button>
+              </div>
+
+              {sortedSemesters.length === 0 ? (
+                <div className="py-5 px-4 rounded-xl bg-surface-container-low/60 border border-dashed border-outline-variant/50 text-center flex flex-col items-center gap-2">
+                  <div className="w-9 h-9 rounded-xl bg-primary-fixed/60 text-primary flex items-center justify-center">
+                    <GraduationCap size={17} />
+                  </div>
+                  <p className="text-xs font-semibold text-on-surface">
+                    {lang === 'bm' ? 'Belum ada pelan semester' : 'No semester plans yet'}
+                  </p>
+                  <p className="text-xs text-on-surface-variant max-w-sm">
+                    {lang === 'bm'
+                      ? 'Cipta pelan semester (pilihan) untuk melihat ringkasan perbelanjaan keseluruhan penggal di Papan Pemuka & Laporan.'
+                      : 'Create an optional semester plan to track whole-term spending on Dashboard & Reports.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => openSemesterModal()}
+                    className="mt-1 min-h-[44px] px-4 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1"
+                  >
+                    <Plus size={14} />
+                    <span>{lang === 'bm' ? 'Cipta Pelan Semester' : 'New Semester Plan'}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {sortedSemesters.map((sem) => {
+                    const spentInTerm = expenses
+                      .filter(
+                        (e) =>
+                          e.dateKey &&
+                          e.dateKey >= sem.startDateKey &&
+                          e.dateKey <= sem.endDateKey,
+                      )
+                      .reduce((acc, e) => acc + e.amount, 0);
+                    const pct =
+                      sem.budgetAmount > 0
+                        ? Math.min(100, Math.round((spentInTerm / sem.budgetAmount) * 100))
+                        : 0;
+                    const over = sem.budgetAmount > 0 && spentInTerm > sem.budgetAmount;
+                    return (
+                      <div
+                        key={sem.id}
+                        className={`p-4 rounded-xl border flex flex-col gap-2.5 ${
+                          sem.isActive
+                            ? 'bg-primary-fixed/20 border-primary/40'
+                            : 'bg-surface-container-lowest/75 border-outline-variant/30'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-bold text-on-surface truncate">
+                                {sem.name}
+                              </span>
+                              {sem.isActive && (
+                                <span className="px-2 py-0.5 rounded-md bg-primary text-on-primary text-[10px] font-bold uppercase tracking-wider">
+                                  {lang === 'bm' ? 'Aktif' : 'Active'}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-on-surface-variant tabular-nums mt-0.5">
+                              {formatShortDate(sem.startDateKey, lang)} –{' '}
+                              {formatShortDate(sem.endDateKey, lang)}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            {!sem.isActive && onSetActiveSemester && (
+                              <button
+                                type="button"
+                                onClick={() => onSetActiveSemester(sem.id)}
+                                className="min-h-[40px] px-2.5 rounded-lg bg-surface-container-low border border-outline-variant/40 text-xs font-semibold text-primary hover:bg-surface-container"
+                              >
+                                {lang === 'bm' ? 'Aktifkan' : 'Set Active'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              aria-label={lang === 'bm' ? `Sunting ${sem.name}` : `Edit ${sem.name}`}
+                              onClick={() => openSemesterModal(sem)}
+                              className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg text-outline hover:text-primary flex items-center justify-center"
+                            >
+                              <Edit3 size={15} />
+                            </button>
+                            {onDeleteSemester && (
+                              <button
+                                type="button"
+                                aria-label={lang === 'bm' ? `Padam ${sem.name}` : `Delete ${sem.name}`}
+                                onClick={() => onDeleteSemester(sem.id)}
+                                className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg text-outline hover:text-danger flex items-center justify-center"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-baseline justify-between text-xs tabular-nums">
+                          <span className="text-on-surface-variant">
+                            {lang === 'bm' ? 'Dibelanja:' : 'Spent:'}{' '}
+                            <strong className={over ? 'text-danger' : 'text-on-surface'}>
+                              {formatRM(spentInTerm)}
+                            </strong>
+                          </span>
+                          {sem.budgetAmount > 0 && (
+                            <span className="text-on-surface-variant">
+                              {lang === 'bm' ? 'Sasaran:' : 'Target:'}{' '}
+                              <strong className="text-on-surface">{formatRM(sem.budgetAmount)}</strong>{' '}
+                              ({pct}%)
+                            </span>
+                          )}
+                        </div>
+                        {sem.budgetAmount > 0 && (
+                          <div className="w-full h-2 rounded-full bg-surface-container-high overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${over ? 'bg-danger' : 'bg-primary'}`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        )}
+                        {sem.notes && (
+                          <p className="text-xs text-on-surface-variant break-words">{sem.notes}</p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
         </div>
       )}
 
@@ -1073,6 +1649,51 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 </div>
               ))}
             </div>
+
+            {availablePresets.length > 0 && (
+              <div className="pt-3 border-t border-outline-variant/25 flex flex-col gap-2">
+                <span className="text-xs font-semibold text-on-surface-variant">
+                  {t(lang, 'student_presets')}
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {availablePresets.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() =>
+                        onSaveCategory(
+                          {
+                            id: `cat-${Date.now()}-${preset.id}`,
+                            name: preset.name,
+                            nameBm: preset.nameBm,
+                            icon: preset.icon,
+                            color: preset.color,
+                            monthlyBudget: budgetLimitsEnabled ? preset.suggestedBudget : 0,
+                            isDefault: false,
+                            order: categories.length,
+                          },
+                          true,
+                        )
+                      }
+                      className="min-h-[44px] px-3 rounded-xl bg-surface-container-low hover:bg-surface-container border border-outline-variant/45 text-xs font-semibold text-on-surface inline-flex items-center gap-2 transition-colors"
+                    >
+                      <span
+                        className="w-6 h-6 rounded-md flex items-center justify-center text-white shrink-0"
+                        style={{ backgroundColor: preset.color }}
+                      >
+                        <CategoryIcon icon={preset.icon} size={13} />
+                      </span>
+                      <span>+ {lang === 'bm' ? preset.nameBm : preset.name}</span>
+                      {budgetLimitsEnabled && (
+                        <span className="text-[11px] text-primary tabular-nums">
+                          ({formatRM(preset.suggestedBudget)})
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
           {/* Recurring Transactions & Savings Goals */}
@@ -1300,6 +1921,195 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
               )}
             </section>
           </div>
+
+          {/* Academic & Bill Reminders */}
+          {onSaveReminder && (
+            <section className="glass-card rounded-2xl p-5 sm:p-6 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CalendarClock size={18} className="text-primary shrink-0" />
+                  <div className="min-w-0">
+                    <h2 className="text-base font-bold text-on-surface truncate">
+                      {t(lang, 'academic_reminders')}
+                    </h2>
+                    <p className="text-xs text-on-surface-variant">
+                      {lang === 'bm'
+                        ? 'Yuran pengajian, kolej kediaman, bil utiliti & tarikh penting.'
+                        : 'Tuition fees, hostel rent, registrations, books & campus bills.'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openReminderModal()}
+                  className="min-h-[44px] px-3.5 rounded-xl bg-primary text-on-primary text-xs font-semibold inline-flex items-center gap-1 shrink-0"
+                >
+                  <Plus size={14} />
+                  <span>{t(lang, 'add')}</span>
+                </button>
+              </div>
+
+              {notifPermission !== 'unsupported' && (
+                <div className="p-3 rounded-xl bg-surface-container-low/75 border border-outline-variant/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <BellRing size={16} className="text-primary shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-on-surface">
+                        {lang === 'bm'
+                          ? 'Makluman Dalam Aplikasi & Pelayar'
+                          : 'In-App & Browser Alerts'}
+                      </p>
+                      <p className="text-[11px] text-on-surface-variant leading-relaxed">
+                        {lang === 'bm'
+                          ? 'Amaran dipaparkan di Papan Pemuka & ikon loceng apabila dibuka. Tiada penggera latar belakang jika aplikasi ditutup.'
+                          : 'Reminders show on your Dashboard & bell menu when open. Background alarms when closed are not supported.'}
+                      </p>
+                    </div>
+                  </div>
+                  {notifPermission === 'default' ? (
+                    <button
+                      type="button"
+                      onClick={handleRequestBrowserNotifications}
+                      className="min-h-[40px] px-3 rounded-lg bg-primary-fixed text-on-primary-fixed-variant text-xs font-semibold shrink-0 hover:opacity-90"
+                    >
+                      {lang === 'bm' ? 'Benarkan Notifikasi' : 'Enable Browser Alerts'}
+                    </button>
+                  ) : (
+                    <span className="px-2.5 py-1 rounded-lg bg-surface-container text-[11px] font-semibold text-on-surface-variant shrink-0">
+                      {notifPermission === 'granted'
+                        ? lang === 'bm'
+                          ? 'Dibenarkan'
+                          : 'Allowed'
+                        : lang === 'bm'
+                          ? 'Disekat pelayar'
+                          : 'Blocked'}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {sortedReminders.length === 0 ? (
+                <div className="py-5 px-4 rounded-xl bg-surface-container-low/60 border border-dashed border-outline-variant/50 text-center flex flex-col items-center gap-2">
+                  <div className="w-9 h-9 rounded-xl bg-primary-fixed/60 text-primary flex items-center justify-center">
+                    <CalendarClock size={17} />
+                  </div>
+                  <p className="text-xs font-semibold text-on-surface">
+                    {lang === 'bm' ? 'Tiada peringatan akademik lagi' : 'No academic or bill reminders yet'}
+                  </p>
+                  <p className="text-xs text-on-surface-variant max-w-sm">
+                    {lang === 'bm'
+                      ? 'Simpan tarikh akhir yuran atau bil kolej supaya tidak terlepas.'
+                      : 'Add fee deadlines or campus bills so upcoming payments stay visible.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => openReminderModal()}
+                    className="mt-1 min-h-[44px] px-4 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container inline-flex items-center gap-1"
+                  >
+                    <Plus size={14} />
+                    <span>{lang === 'bm' ? 'Tambah Peringatan' : 'Add Reminder'}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {sortedReminders.map((rem) => {
+                    const isDone = rem.status === 'completed';
+                    const isOverdue = !isDone && rem.dueDateKey < today.dateKey;
+                    const catText = REMINDER_CATEGORY_LABELS[rem.category]?.[lang] ?? rem.category;
+                    return (
+                      <div
+                        key={rem.id}
+                        className={`p-3.5 rounded-xl border flex items-center justify-between gap-2 ${
+                          isOverdue
+                            ? 'bg-error-container/30 border-danger/40'
+                            : 'bg-surface-container-lowest/75 border-outline-variant/30'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <button
+                            type="button"
+                            aria-label={
+                              isDone
+                                ? lang === 'bm'
+                                  ? `Tandakan belum selesai: ${rem.title}`
+                                  : `Mark pending: ${rem.title}`
+                                : lang === 'bm'
+                                  ? `Tandakan selesai: ${rem.title}`
+                                  : `Mark completed: ${rem.title}`
+                            }
+                            onClick={() =>
+                              onSaveReminder(
+                                {
+                                  ...rem,
+                                  status: isDone ? 'pending' : 'completed',
+                                },
+                                false,
+                              )
+                            }
+                            className={`w-10 h-10 min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                              isDone
+                                ? 'bg-success/15 text-success'
+                                : 'bg-surface-container-low text-outline hover:text-primary'
+                            }`}
+                          >
+                            <CheckCircle2 size={18} />
+                          </button>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span
+                                className={`text-sm font-bold break-words ${
+                                  isDone ? 'line-through text-on-surface-variant' : 'text-on-surface'
+                                }`}
+                              >
+                                {rem.title}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-md bg-surface-container text-[10px] font-semibold text-on-surface-variant">
+                                {catText}
+                              </span>
+                              {isOverdue && (
+                                <span className="px-2 py-0.5 rounded-md bg-danger text-white text-[10px] font-bold">
+                                  {lang === 'bm' ? 'Tertunggak' : 'Overdue'}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-on-surface-variant tabular-nums mt-0.5">
+                              {formatShortDate(rem.dueDateKey, lang)}
+                              {rem.amount > 0 ? ` · ${formatRM(rem.amount)}` : ''}
+                            </p>
+                            {rem.notes && (
+                              <p className="text-[11px] text-on-surface-variant break-words mt-0.5">
+                                {rem.notes}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            aria-label={lang === 'bm' ? `Sunting ${rem.title}` : `Edit ${rem.title}`}
+                            onClick={() => openReminderModal(rem)}
+                            className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg text-outline hover:text-primary flex items-center justify-center"
+                          >
+                            <Edit3 size={15} />
+                          </button>
+                          {onDeleteReminder && (
+                            <button
+                              type="button"
+                              aria-label={lang === 'bm' ? `Padam ${rem.title}` : `Delete ${rem.title}`}
+                              onClick={() => onDeleteReminder(rem.id)}
+                              className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg text-outline hover:text-danger flex items-center justify-center"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
         </div>
       )}
 
@@ -1320,15 +2130,15 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 <button
                   type="button"
                   disabled={uploadingAvatar}
-                  onClick={() => avatarInputRef.current?.click()}
+                  onClick={() => (onOpenPhotoViewer ? onOpenPhotoViewer() : avatarInputRef.current?.click())}
                   aria-label={t(lang, user.avatarUrl ? 'change_photo' : 'upload_photo')}
-                  className="relative w-16 h-16 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center text-lg font-bold shrink-0 overflow-hidden border border-primary/20 shadow-sm group"
+                  className="relative w-16 h-16 rounded-full bg-primary-fixed text-on-primary-fixed-variant flex items-center justify-center text-lg font-bold shrink-0 overflow-hidden border border-primary/20 shadow-sm group active:scale-95 transition-all"
                 >
                   {user.avatarUrl ? (
                     <img
                       src={user.avatarUrl}
                       alt={user.name}
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                     />
                   ) : (
                     <span>{userInitials}</span>
@@ -1357,8 +2167,8 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 <button
                   type="button"
                   disabled={uploadingAvatar}
-                  onClick={() => avatarInputRef.current?.click()}
-                  className="min-h-[44px] px-3.5 rounded-xl bg-primary-fixed/60 text-on-primary-fixed-variant text-xs font-semibold hover:bg-primary-fixed inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+                  onClick={() => (onOpenPhotoViewer ? onOpenPhotoViewer() : avatarInputRef.current?.click())}
+                  className="min-h-[44px] px-3.5 rounded-xl bg-primary-fixed/60 text-on-primary-fixed-variant text-xs font-semibold hover:bg-primary-fixed inline-flex items-center justify-center gap-1.5 disabled:opacity-60 active:scale-95 transition-all shadow-xs"
                 >
                   {uploadingAvatar ? (
                     <Loader2 size={14} className="animate-spin" />
@@ -2449,8 +3259,8 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
                 <button
                   type="button"
                   disabled={uploadingAvatar}
-                  onClick={() => avatarInputRef.current?.click()}
-                  className="min-h-[44px] px-3.5 rounded-xl bg-primary-fixed text-on-primary-fixed-variant text-xs font-semibold inline-flex items-center gap-1.5"
+                  onClick={() => (onOpenPhotoViewer ? onOpenPhotoViewer() : avatarInputRef.current?.click())}
+                  className="min-h-[44px] px-3.5 rounded-xl bg-primary-fixed text-on-primary-fixed-variant text-xs font-semibold inline-flex items-center gap-1.5 active:scale-95 transition-all shadow-xs"
                 >
                   {uploadingAvatar ? (
                     <Loader2 size={14} className="animate-spin" />
@@ -2597,6 +3407,229 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {semModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-on-background/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSemModalOpen(false);
+          }}
+        >
+          <form
+            onSubmit={handleSaveSemesterSubmit}
+            className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[85dvh] overflow-y-auto sheet-enter"
+          >
+            <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-on-surface">
+                {editingSem
+                  ? lang === 'bm'
+                    ? 'Sunting Pelan Semester'
+                    : 'Edit Semester Plan'
+                  : lang === 'bm'
+                    ? 'Pelan Semester Baharu'
+                    : 'New Semester Plan'}
+              </h3>
+              <button
+                type="button"
+                aria-label={lang === 'bm' ? 'Tutup' : 'Close'}
+                onClick={() => setSemModalOpen(false)}
+                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low flex items-center justify-center"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                {lang === 'bm' ? 'Nama Semester' : 'Semester Name'}
+              </label>
+              <input
+                type="text"
+                required
+                autoFocus
+                maxLength={80}
+                value={semName}
+                onChange={(e) => setSemName(e.target.value)}
+                placeholder={lang === 'bm' ? 'cth. Sem 1 2026/2027' : 'e.g. Sem 1 2026/2027'}
+                className="w-full min-h-[48px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                  {lang === 'bm' ? 'Tarikh Mula' : 'Start Date'}
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={semStartDate}
+                  onChange={(e) => setSemStartDate(e.target.value)}
+                  className="w-full min-h-[48px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                  {lang === 'bm' ? 'Tarikh Tamat' : 'End Date'}
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={semEndDate}
+                  onChange={(e) => setSemEndDate(e.target.value)}
+                  className="w-full min-h-[48px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-xs"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                {lang === 'bm' ? 'Sasaran Bajet Semester (RM, pilihan)' : 'Semester Budget Target (RM, optional)'}
+              </label>
+              <div className="relative flex items-center">
+                <span className="absolute left-3 text-sm font-bold text-on-surface-variant">RM</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={semBudget}
+                  onChange={(e) => {
+                    setSemError(null);
+                    setSemBudget(sanitizeDecimalDraft(e.target.value));
+                  }}
+                  className="w-full min-h-[48px] pl-11 pr-3 rounded-xl bg-surface-container-low border border-outline-variant text-base font-bold tabular-nums"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                {lang === 'bm' ? 'Nota (pilihan)' : 'Notes (optional)'}
+              </label>
+              <input
+                type="text"
+                maxLength={300}
+                value={semNotes}
+                onChange={(e) => setSemNotes(e.target.value)}
+                placeholder={lang === 'bm' ? 'cth. Elaun PTPTN + kolej' : 'e.g. PTPTN + hostel budget'}
+                className="w-full min-h-[48px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm"
+              />
+            </div>
+            <label className="flex items-center gap-2.5 text-sm font-medium text-on-surface cursor-pointer min-h-[44px]">
+              <input
+                type="checkbox"
+                checked={semMakeActive}
+                onChange={(e) => setSemMakeActive(e.target.checked)}
+                className="h-4 w-4 rounded text-primary"
+              />
+              <span>{lang === 'bm' ? 'Jadikan semester aktif' : 'Set as active semester'}</span>
+            </label>
+            {semError && <p className="text-xs font-semibold text-danger">{semError}</p>}
+            <button
+              type="submit"
+              className="min-h-[48px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
+            >
+              {lang === 'bm' ? 'Simpan Pelan Semester' : 'Save Semester Plan'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {remModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-on-background/45 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setRemModalOpen(false);
+          }}
+        >
+          <form
+            onSubmit={handleSaveReminderSubmit}
+            className="w-full max-w-md glass-card bg-surface-container-lowest/95 rounded-t-3xl sm:rounded-2xl p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-4 shadow-2xl max-h-[85dvh] overflow-y-auto sheet-enter"
+          >
+            <div className="w-10 h-1 rounded-full bg-outline-variant/50 mx-auto -mt-2 mb-1 sm:hidden" />
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-on-surface">
+                {editingRem
+                  ? lang === 'bm'
+                    ? 'Sunting Peringatan'
+                    : 'Edit Reminder'
+                  : lang === 'bm'
+                    ? 'Peringatan Akademik Baharu'
+                    : 'New Academic / Bill Reminder'}
+              </h3>
+              <button
+                type="button"
+                aria-label={lang === 'bm' ? 'Tutup' : 'Close'}
+                onClick={() => setRemModalOpen(false)}
+                className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-surface-container-low flex items-center justify-center"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <input
+              type="text"
+              required
+              autoFocus
+              maxLength={100}
+              value={remTitle}
+              onChange={(e) => setRemTitle(e.target.value)}
+              placeholder={lang === 'bm' ? 'cth. Yuran Pengajian Sem 2' : 'e.g. Semester 2 Tuition Fee'}
+              className="w-full min-h-[48px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm"
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <select
+                value={remCategory}
+                onChange={(e) => setRemCategory(e.target.value as AcademicReminderCategory)}
+                className="min-h-[48px] px-2.5 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-xs font-semibold"
+              >
+                {(Object.keys(REMINDER_CATEGORY_LABELS) as AcademicReminderCategory[]).map((catKey) => (
+                  <option key={catKey} value={catKey}>
+                    {REMINDER_CATEGORY_LABELS[catKey][lang]}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="date"
+                required
+                value={remDueDate}
+                onChange={(e) => setRemDueDate(e.target.value)}
+                className="min-h-[48px] px-2.5 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                {lang === 'bm' ? 'Jumlah Anggaran (RM, pilihan)' : 'Amount (RM, optional)'}
+              </label>
+              <div className="relative flex items-center">
+                <span className="absolute left-3 text-sm font-bold text-on-surface-variant">RM</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={remAmount}
+                  onChange={(e) => {
+                    setRemError(null);
+                    setRemAmount(sanitizeDecimalDraft(e.target.value));
+                  }}
+                  className="w-full min-h-[48px] pl-11 pr-3 rounded-xl bg-surface-container-low border border-outline-variant text-base font-bold tabular-nums"
+                />
+              </div>
+            </div>
+            <input
+              type="text"
+              maxLength={300}
+              value={remNotes}
+              onChange={(e) => setRemNotes(e.target.value)}
+              placeholder={lang === 'bm' ? 'Nota (cth. Portal Bendahari)' : 'Notes (e.g. Student portal)'}
+              className="w-full min-h-[48px] px-3 rounded-xl bg-surface-container-low border border-outline-variant text-base sm:text-sm"
+            />
+            {remError && <p className="text-xs font-semibold text-danger">{remError}</p>}
+            <button
+              type="submit"
+              className="min-h-[48px] rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container"
+            >
+              {lang === 'bm' ? 'Simpan Peringatan' : 'Save Reminder'}
+            </button>
+          </form>
         </div>
       )}
 

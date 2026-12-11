@@ -11,6 +11,7 @@ import { GuidedTourModal } from './components/GuidedTourModal';
 import { OnboardingModal } from './components/OnboardingModal';
 import { QuickAddModal } from './components/QuickAddModal';
 import { ReceiptScannerModal } from './components/ReceiptScannerModal';
+import type { BudgetPlanExternalIntent } from './components/BudgetPlanView';
 import type { SplitBillDraft } from './components/SplitBillWizard';
 import { auth, consumePendingSignupName } from './firebase';
 import {
@@ -20,6 +21,7 @@ import {
   fsAddIncomeSource,
   fsCreateGroup,
   fsCreateGroupBillAndSettlements,
+  fsDeleteAcademicReminder,
   fsDeleteAllAccountData,
   fsDeleteCategory,
   fsDeleteExpense,
@@ -27,23 +29,44 @@ import {
   fsDeleteIncomeSource,
   fsDeleteRecurring,
   fsDeleteSavingsGoal,
+  fsDeleteSemester,
   fsProcessDueRecurringTransactions,
   fsReplaceCommitments,
   fsRestoreGroupData,
+  fsSaveAcademicReminder,
   fsSaveAiInsights,
   fsSaveCategory,
   fsSaveRecurring,
   fsSaveSavingsGoal,
+  fsSaveSemester,
+  fsSetActiveSemester,
   fsUpdateExpense,
   fsUpdateSettlementStatus,
   fsUpdateUserAvatar,
   fsUpdateUserFields,
   subscribeUserBudgetData,
 } from './firebaseSync';
+import {
+  archiveDebtRecord,
+  cancelDebtRecord,
+  computeDebtPortfolioSummary,
+  createDebtRecord,
+  deleteSettledDebtRecord,
+  fetchDebtsPage,
+  recordDebtPayment,
+  updateDebtDetails,
+  voidDebtPayment,
+  type CreateDebtInput,
+  type DebtRecord,
+  type RecordDebtPaymentInput,
+  type UpdateDebtDetailsInput,
+} from './debt';
 import { t } from './i18n';
 import {
   computeAppAlerts,
   computeMetrics,
+  computeSemesterMetrics,
+  computeUpcomingPayments,
   computeWeeklySummary,
   downloadFullUserDataJson,
   EMPTY_STATE,
@@ -60,6 +83,7 @@ import {
   shiftMonthKey,
 } from './store';
 import type {
+  AcademicReminder,
   AppState,
   BudgetCycleMode,
   CategoryBudget,
@@ -77,6 +101,7 @@ import type {
   RecurringTransaction,
   ReminderPreferences,
   SavingsGoal,
+  SemesterPlan,
   SplitGroup,
 } from './types';
 
@@ -92,6 +117,9 @@ const InsightsView = lazy(() =>
 );
 const GroupsView = lazy(() =>
   import('./components/GroupsView').then((m) => ({ default: m.GroupsView })),
+);
+const DebtsView = lazy(() =>
+  import('./components/DebtsView').then((m) => ({ default: m.DebtsView })),
 );
 
 interface UndoActionState {
@@ -149,7 +177,10 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [quickAddInitialMode, setQuickAddInitialMode] = useState<'expense' | 'income'>('expense');
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [settingsIntent, setSettingsIntent] = useState<BudgetPlanExternalIntent | null>(null);
+  const lastExpenseSaveRef = useRef<{ sig: string; ts: number } | null>(null);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [splitWizardOpen, setSplitWizardOpen] = useState(false);
   const [splitWizardDraft, setSplitWizardDraft] = useState<SplitBillDraft | null>(null);
@@ -162,6 +193,12 @@ export default function App() {
   const undoTimerRef = useRef<number | null>(null);
   const [tipRotation, setTipRotation] = useState(0);
   const advanceSmartTip = () => setTipRotation((n) => n + 1);
+
+  const [debts, setDebts] = useState<DebtRecord[]>([]);
+  const [debtsLoading, setDebtsLoading] = useState(false);
+  const [debtsLoadingMore, setDebtsLoadingMore] = useState(false);
+  const [debtsNextCursor, setDebtsNextCursor] = useState<unknown>(null);
+  const [debtsHasMore, setDebtsHasMore] = useState(false);
 
   if (firestoreError) {
     throw firestoreError;
@@ -340,6 +377,10 @@ export default function App() {
                 budgetLimitsEnabled: profile.budgetLimitsEnabled ?? prev.user.budgetLimitsEnabled,
                 dailySafeToSpendEnabled:
                   profile.dailySafeToSpendEnabled ?? prev.user.dailySafeToSpendEnabled,
+                weeklyBudgetTarget: profile.weeklyBudgetTarget ?? prev.user.weeklyBudgetTarget,
+                budgetAlertThresholdPct:
+                  profile.budgetAlertThresholdPct ?? prev.user.budgetAlertThresholdPct,
+                activeSemesterId: profile.activeSemesterId ?? prev.user.activeSemesterId,
                 onboardingCompleted: profile.onboardingCompleted ?? prev.user.onboardingCompleted,
                 theme: profile.theme ?? prev.user.theme,
                 reminderPrefs: profile.reminderPrefs ?? prev.user.reminderPrefs,
@@ -382,6 +423,12 @@ export default function App() {
           onSavingsGoals: (savingsGoals) => {
             setState((prev) => ({ ...prev, savingsGoals }));
           },
+          onSemesters: (semesters) => {
+            setState((prev) => ({ ...prev, semesters }));
+          },
+          onReminders: (academicReminders) => {
+            setState((prev) => ({ ...prev, academicReminders }));
+          },
           onGroupsAndBills: (groups, groupBills) => {
             setState((prev) => ({
               ...prev,
@@ -422,6 +469,39 @@ export default function App() {
     };
   }, [authReady, firebaseUid]);
 
+  // Load initial paginated page of Debt & Lending records for authenticated user
+  useEffect(() => {
+    if (!authReady) return;
+    if (!firebaseUid) {
+      setDebts([]);
+      setDebtsNextCursor(null);
+      setDebtsHasMore(false);
+      setDebtsLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setDebtsLoading(true);
+    void fetchDebtsPage(firebaseUid, { pageSize: 50 })
+      .then((page) => {
+        if (cancelled) return;
+        setDebts(page.items);
+        setDebtsNextCursor(page.nextCursor);
+        setDebtsHasMore(page.hasMore);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error('Failed to load debt records:', err);
+      })
+      .finally(() => {
+        if (!cancelled) setDebtsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, firebaseUid]);
+
   // Auto-process due recurring transactions
   useEffect(() => {
     if (!firebaseUid || !state.profileLoaded || state.recurringItems.length === 0) return;
@@ -451,8 +531,8 @@ export default function App() {
     [state.expenses, now, selectedMonthKey, state.user.budgetCycleMode, state.user.paydayDay],
   );
   const alerts = useMemo(
-    () => computeAppAlerts(state, metrics, state.lang, now),
-    [state, metrics, now],
+    () => computeAppAlerts(state, metrics, state.lang, now, debts),
+    [state, metrics, now, debts],
   );
   const smartTip = useMemo(
     () =>
@@ -478,6 +558,23 @@ export default function App() {
   const activeGroup = useMemo(
     () => state.groups.find((g) => g.id === state.activeGroupId) ?? state.groups[0],
     [state.groups, state.activeGroupId],
+  );
+  const debtSummary = useMemo(() => computeDebtPortfolioSummary(debts), [debts]);
+  const activeSemester = useMemo(
+    () =>
+      state.semesters.find((s) => s.id === state.user.activeSemesterId) ??
+      state.semesters.find((s) => s.isActive) ??
+      state.semesters[0] ??
+      null,
+    [state.semesters, state.user.activeSemesterId],
+  );
+  const semesterMetrics = useMemo(
+    () => (activeSemester ? computeSemesterMetrics(state, activeSemester, now, debts) : null),
+    [state, activeSemester, now, debts],
+  );
+  const upcomingPayments = useMemo(
+    () => computeUpcomingPayments(state, debts, now, 21),
+    [state, debts, now],
   );
 
   const showToast = (msg: string) => {
@@ -665,6 +762,7 @@ export default function App() {
       category: ExpenseCategory;
       paymentMethod: PaymentMethod;
       description: string;
+      notes?: string;
       dateKey: string;
       dateMs: number;
       monthKey: string;
@@ -673,12 +771,14 @@ export default function App() {
     },
     editingId?: string,
   ) => {
+    const cleanNotes = payload.notes?.trim() || undefined;
     if (editingId) {
       const existing = state.expenses.find((e) => e.id === editingId);
       if (!existing) return;
       const updated: Expense = {
         ...existing,
         ...payload,
+        notes: cleanNotes,
         isToday: payload.dateKey === todayParts.dateKey,
       };
       setState((prev) => ({
@@ -696,9 +796,21 @@ export default function App() {
           : `Updated ${formatRM(payload.amount)}`,
       );
     } else {
+      const nowMs = Date.now();
+      const sig = `${payload.amount}|${payload.description.trim()}|${payload.category}|${payload.dateKey}`;
+      if (
+        lastExpenseSaveRef.current &&
+        lastExpenseSaveRef.current.sig === sig &&
+        nowMs - lastExpenseSaveRef.current.ts < 1500
+      ) {
+        return;
+      }
+      lastExpenseSaveRef.current = { sig, ts: nowMs };
+
       const newExpense: Expense = {
-        id: `exp-${Date.now()}`,
+        id: `exp-${nowMs}`,
         description: payload.description,
+        notes: cleanNotes,
         amount: payload.amount,
         category: payload.category,
         paymentMethod: payload.paymentMethod,
@@ -708,7 +820,7 @@ export default function App() {
         monthKey: payload.monthKey,
         isToday: payload.dateKey === todayParts.dateKey,
         isOneOff: payload.isOneOff,
-        createdAt: Date.now(),
+        createdAt: nowMs,
       };
       setState((prev) => ({
         ...prev,
@@ -917,6 +1029,144 @@ export default function App() {
     );
   };
 
+  // Debt & Lending Handlers (authoritative repository + transactional writes)
+  const handleLoadMoreDebts = async () => {
+    if (!firebaseUid || !debtsHasMore || debtsLoadingMore || !debtsNextCursor) return;
+    setDebtsLoadingMore(true);
+    try {
+      const page = await fetchDebtsPage(firebaseUid, {
+        pageSize: 50,
+        cursor: debtsNextCursor,
+      });
+      setDebts((prev) => {
+        const seen = new Set(prev.map((d) => d.id));
+        const nextItems = page.items.filter((d) => !seen.has(d.id));
+        return [...prev, ...nextItems];
+      });
+      setDebtsNextCursor(page.nextCursor);
+      setDebtsHasMore(page.hasMore);
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : state.lang === 'bm'
+            ? 'Gagal memuatkan lebih banyak rekod.'
+            : 'Failed to load more records.',
+      );
+    } finally {
+      setDebtsLoadingMore(false);
+    }
+  };
+
+  const handleCreateDebtRecord = async (input: CreateDebtInput) => {
+    if (!firebaseUid) return;
+    const created = await createDebtRecord(firebaseUid, input);
+    setDebts((prev) => [created, ...prev.filter((d) => d.id !== created.id)]);
+    showToast(
+      state.lang === 'bm'
+        ? `Rekod hutang ${formatRM(created.totalAmount)} disimpan!`
+        : `Debt record (${formatRM(created.totalAmount)}) saved!`,
+    );
+  };
+
+  const handleUpdateDebtDetails = async (debtId: string, input: UpdateDebtDetailsInput) => {
+    if (!firebaseUid) return;
+    await updateDebtDetails(firebaseUid, debtId, input);
+    const nowMs = Date.now();
+    setDebts((prev) =>
+      prev.map((d) =>
+        d.id === debtId
+          ? {
+              ...d,
+              counterpartyName:
+                input.counterpartyName !== undefined
+                  ? input.counterpartyName.trim()
+                  : d.counterpartyName,
+              counterpartyPhone:
+                input.counterpartyPhone !== undefined
+                  ? input.counterpartyPhone.trim()
+                  : d.counterpartyPhone,
+              title: input.title !== undefined ? input.title.trim() : d.title,
+              notes: input.notes !== undefined ? input.notes.trim() : d.notes,
+              dueDateKey:
+                input.dueDateKey !== undefined ? input.dueDateKey.trim() : d.dueDateKey,
+              updatedAtMs: nowMs,
+            }
+          : d,
+      ),
+    );
+    showToast(state.lang === 'bm' ? 'Butiran rekod dikemaskini' : 'Record details updated');
+  };
+
+  const handleRecordDebtPayment = async (debtId: string, input: RecordDebtPaymentInput) => {
+    if (!firebaseUid) return;
+    const result = await recordDebtPayment(firebaseUid, debtId, input);
+    setDebts((prev) => prev.map((d) => (d.id === debtId ? result.debt : d)));
+    if (result.debt.status === 'settled') {
+      showToast(
+        state.lang === 'bm'
+          ? `Selesai sepenuhnya! (${formatRM(result.payment.amount)})`
+          : `Settled in full! (${formatRM(result.payment.amount)})`,
+      );
+    } else {
+      showToast(
+        state.lang === 'bm'
+          ? `Bayaran ${formatRM(result.payment.amount)} direkodkan`
+          : `Payment of ${formatRM(result.payment.amount)} recorded`,
+      );
+    }
+  };
+
+  const handleVoidDebtPayment = async (debtId: string, paymentId: string, reason: string) => {
+    if (!firebaseUid) return;
+    const result = await voidDebtPayment(firebaseUid, debtId, paymentId, {
+      voidReason: reason,
+    });
+    setDebts((prev) => prev.map((d) => (d.id === debtId ? result.debt : d)));
+    showToast(
+      state.lang === 'bm'
+        ? `Bayaran ${formatRM(result.payment.amount)} dibatalkan`
+        : `Payment of ${formatRM(result.payment.amount)} voided`,
+    );
+  };
+
+  const handleArchiveDebtToggle = async (debt: DebtRecord, archived: boolean) => {
+    if (!firebaseUid) return;
+    const updated = await archiveDebtRecord(firebaseUid, debt.id, archived);
+    setDebts((prev) => prev.map((d) => (d.id === debt.id ? updated : d)));
+    showToast(
+      archived
+        ? state.lang === 'bm'
+          ? 'Rekod diarkibkan'
+          : 'Record archived'
+        : state.lang === 'bm'
+          ? 'Rekod dipulihkan daripada arkib'
+          : 'Record restored from archive',
+    );
+  };
+
+  const handleCancelDebtRecord = async (debt: DebtRecord) => {
+    if (!firebaseUid) return;
+    const updated = await cancelDebtRecord(firebaseUid, debt.id);
+    setDebts((prev) => prev.map((d) => (d.id === debt.id ? updated : d)));
+    showToast(state.lang === 'bm' ? 'Rekod hutang dibatalkan' : 'Debt record cancelled');
+  };
+
+  const handleDebtUpdated = (updatedDebt: DebtRecord) => {
+    setDebts((prev) => prev.map((d) => (d.id === updatedDebt.id ? updatedDebt : d)));
+  };
+
+  const handleDeleteSettledDebtRecord = async (debt: DebtRecord) => {
+    if (!firebaseUid) return;
+    await deleteSettledDebtRecord(firebaseUid, debt.id);
+    setDebts((prev) => prev.filter((d) => d.id !== debt.id));
+    showToast(
+      state.lang === 'bm'
+        ? `Rekod selesai "${debt.title}" telah dipadam.`
+        : `Settled debt "${debt.title}" permanently deleted.`,
+    );
+  };
+
   const handleRefreshAiTips = async () => {
     const data = await aiPost<{ tips?: typeof state.aiTips }>('insights', {
       lang: state.lang,
@@ -935,6 +1185,32 @@ export default function App() {
           category: e.category,
         })),
         totalOwed: metrics.totalOwed,
+        weeklyBudgetTarget: state.user.weeklyBudgetTarget ?? 0,
+        budgetAlertThresholdPct: state.user.budgetAlertThresholdPct ?? 80,
+        savingsGoals: state.savingsGoals.map((g) => ({
+          title: g.title,
+          currentAmount: g.currentAmount,
+          targetAmount: g.targetAmount,
+          targetDateKey: g.targetDateKey,
+        })),
+        activeSemester: semesterMetrics
+          ? {
+              name: semesterMetrics.semester.name,
+              budgetAmount: semesterMetrics.semester.budgetAmount,
+              totalSpent: semesterMetrics.totalSpent,
+              remainingBudget: semesterMetrics.remainingBudget,
+              netCashFlow: semesterMetrics.netCashFlow,
+              daysLeft: semesterMetrics.daysLeft,
+            }
+          : null,
+        upcomingReminders: upcomingPayments.slice(0, 5).map((u) => ({
+          title: u.title,
+          amount: u.amount,
+          dueDateKey: u.dueDateKey,
+          daysUntil: u.daysUntil,
+          source: u.source,
+        })),
+        debtSummary,
       },
     });
     const nextTips = data.tips;
@@ -1071,6 +1347,184 @@ export default function App() {
         setFirestoreError(err instanceof Error ? err : new Error(String(err))),
       );
     }
+  };
+
+  const handleUpdateBudgetSettings = (patch: {
+    weeklyBudgetTarget?: number;
+    budgetAlertThresholdPct?: number;
+  }) => {
+    const fsPatch: Record<string, unknown> = {};
+    let nextWeeklyTarget: number | undefined;
+    let nextThresholdPct: number | undefined;
+
+    if (typeof patch.weeklyBudgetTarget === 'number' && Number.isFinite(patch.weeklyBudgetTarget)) {
+      nextWeeklyTarget = Math.max(0, Math.min(100000, Math.round(patch.weeklyBudgetTarget * 100) / 100));
+      fsPatch.weeklyBudgetTarget = nextWeeklyTarget;
+    }
+    if (
+      typeof patch.budgetAlertThresholdPct === 'number' &&
+      Number.isFinite(patch.budgetAlertThresholdPct)
+    ) {
+      nextThresholdPct = Math.max(50, Math.min(99, Math.round(patch.budgetAlertThresholdPct)));
+      fsPatch.budgetAlertThresholdPct = nextThresholdPct;
+    }
+    if (Object.keys(fsPatch).length === 0) return;
+
+    setState((prev) => ({
+      ...prev,
+      user: {
+        ...prev.user,
+        weeklyBudgetTarget: nextWeeklyTarget ?? prev.user.weeklyBudgetTarget,
+        budgetAlertThresholdPct: nextThresholdPct ?? prev.user.budgetAlertThresholdPct,
+      },
+    }));
+    if (firebaseUid) {
+      void fsUpdateUserFields(firebaseUid, fsPatch).catch((err) =>
+        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+      );
+    }
+    advanceSmartTip();
+    showToast(state.lang === 'bm' ? 'Tetapan bajet disimpan' : 'Budget settings saved');
+  };
+
+  const handleSaveSemester = (semester: SemesterPlan, isNew: boolean) => {
+    const prevSemesters = state.semesters;
+    const wasActive = state.user.activeSemesterId === semester.id;
+    setState((prev) => {
+      const baseList = isNew
+        ? [...prev.semesters, semester]
+        : prev.semesters.map((s) => (s.id === semester.id ? semester : s));
+      const normalizedList = semester.isActive
+        ? baseList.map((s) => ({ ...s, isActive: s.id === semester.id }))
+        : baseList;
+      return {
+        ...prev,
+        semesters: normalizedList,
+        user: {
+          ...prev.user,
+          activeSemesterId: semester.isActive
+            ? semester.id
+            : wasActive
+              ? ''
+              : prev.user.activeSemesterId,
+        },
+      };
+    });
+
+    if (firebaseUid) {
+      void fsSaveSemester(firebaseUid, semester, isNew)
+        .then(() => {
+          if (semester.isActive) {
+            return fsSetActiveSemester(
+              firebaseUid,
+              semester.id,
+              isNew ? [...prevSemesters, semester] : prevSemesters.map((s) => (s.id === semester.id ? semester : s)),
+            );
+          }
+          if (wasActive && !semester.isActive) {
+            return fsUpdateUserFields(firebaseUid, { activeSemesterId: '' });
+          }
+          return undefined;
+        })
+        .catch((err) => setFirestoreError(err instanceof Error ? err : new Error(String(err))));
+    }
+    advanceSmartTip();
+    showToast(state.lang === 'bm' ? 'Pelan semester disimpan' : 'Semester plan saved');
+  };
+
+  const handleSetActiveSemester = (semesterId: string) => {
+    const prevSemesters = state.semesters;
+    setState((prev) => ({
+      ...prev,
+      semesters: prev.semesters.map((s) => ({ ...s, isActive: s.id === semesterId })),
+      user: { ...prev.user, activeSemesterId: semesterId },
+    }));
+    if (firebaseUid) {
+      void fsSetActiveSemester(firebaseUid, semesterId, prevSemesters).catch((err) =>
+        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+      );
+    }
+    advanceSmartTip();
+    showToast(state.lang === 'bm' ? 'Semester aktif dikemaskini' : 'Active semester updated');
+  };
+
+  const handleDeleteSemester = (semesterId: string) => {
+    const target = state.semesters.find((s) => s.id === semesterId);
+    const wasActive = Boolean(target?.isActive || state.user.activeSemesterId === semesterId);
+    setState((prev) => ({
+      ...prev,
+      semesters: prev.semesters.filter((s) => s.id !== semesterId),
+      user: {
+        ...prev.user,
+        activeSemesterId:
+          prev.user.activeSemesterId === semesterId ? '' : prev.user.activeSemesterId,
+      },
+    }));
+    if (firebaseUid) {
+      void fsDeleteSemester(firebaseUid, semesterId, wasActive).catch((err) =>
+        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+      );
+    }
+    advanceSmartTip();
+    showToast(state.lang === 'bm' ? 'Pelan semester dipadam' : 'Semester plan deleted');
+  };
+
+  const handleSaveReminder = (reminder: AcademicReminder, isNew: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      academicReminders: isNew
+        ? [...prev.academicReminders, reminder]
+        : prev.academicReminders.map((r) => (r.id === reminder.id ? reminder : r)),
+    }));
+    if (firebaseUid) {
+      void fsSaveAcademicReminder(firebaseUid, reminder, isNew).catch((err) =>
+        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+      );
+    }
+    advanceSmartTip();
+    showToast(state.lang === 'bm' ? 'Peringatan disimpan' : 'Reminder saved');
+  };
+
+  const handleDeleteReminder = (reminderId: string) => {
+    setState((prev) => ({
+      ...prev,
+      academicReminders: prev.academicReminders.filter((r) => r.id !== reminderId),
+    }));
+    if (firebaseUid) {
+      void fsDeleteAcademicReminder(firebaseUid, reminderId).catch((err) =>
+        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+      );
+    }
+    advanceSmartTip();
+    showToast(state.lang === 'bm' ? 'Peringatan dipadam' : 'Reminder deleted');
+  };
+
+  const handleToggleReminderDone = (reminderId: string) => {
+    const target = state.academicReminders.find((r) => r.id === reminderId);
+    if (!target) return;
+    const updated: AcademicReminder = {
+      ...target,
+      status: target.status === 'completed' ? 'pending' : 'completed',
+    };
+    setState((prev) => ({
+      ...prev,
+      academicReminders: prev.academicReminders.map((r) => (r.id === reminderId ? updated : r)),
+    }));
+    if (firebaseUid) {
+      void fsSaveAcademicReminder(firebaseUid, updated, false).catch((err) =>
+        setFirestoreError(err instanceof Error ? err : new Error(String(err))),
+      );
+    }
+    advanceSmartTip();
+    showToast(
+      updated.status === 'completed'
+        ? state.lang === 'bm'
+          ? 'Ditanda selesai'
+          : 'Marked as paid'
+        : state.lang === 'bm'
+          ? 'Ditanda belum selesai'
+          : 'Marked as pending',
+    );
   };
 
   const handleUpdateProfile = (patch: {
@@ -1315,6 +1769,8 @@ export default function App() {
       ? `${activeGroup?.name ?? 'Group'} · ${t(state.lang, 'split_bill_title')}`
       : (activeGroup?.name ?? t(state.lang, 'nav_groups'));
     onBreadcrumbParentClick = () => setSplitWizardOpen(false);
+  } else if (activeTab === 'debts') {
+    breadcrumbCurrent = t(state.lang, 'debts_title');
   } else if (activeTab === 'insights') {
     breadcrumbCurrent = t(state.lang, 'nav_insights');
   } else if (activeTab === 'profile') {
@@ -1343,6 +1799,7 @@ export default function App() {
         }}
         onOpenQuickAdd={() => {
           setEditingExpense(null);
+          setQuickAddInitialMode('expense');
           setQuickAddOpen(true);
         }}
         user={state.user}
@@ -1351,6 +1808,7 @@ export default function App() {
         daysLeft={metrics.daysLeft}
         daysRemainingAfterToday={metrics.daysRemainingAfterToday}
         alerts={alerts}
+        debtSummary={debtSummary}
         smartTip={smartTip}
         onCycleSmartTip={advanceSmartTip}
       >
@@ -1381,6 +1839,8 @@ export default function App() {
               budgetLimitsEnabled={state.user.budgetLimitsEnabled}
               dailySafeToSpendEnabled={state.user.dailySafeToSpendEnabled}
               carryOverEnabled={state.user.carryOverEnabled}
+              weeklyBudgetTarget={state.user.weeklyBudgetTarget}
+              budgetAlertThresholdPct={state.user.budgetAlertThresholdPct}
               dailySafeToSpend={metrics.dailySafeToSpend}
               leftToday={metrics.leftToday}
               daysInMonth={metrics.daysInMonth}
@@ -1402,6 +1862,10 @@ export default function App() {
               weeklySummary={weeklySummary}
               alerts={alerts}
               smartTip={smartTip}
+              semesters={state.semesters}
+              activeSemester={activeSemester}
+              semesterMetrics={semesterMetrics}
+              upcomingPayments={upcomingPayments}
               onCycleSmartTip={advanceSmartTip}
               onShiftMonth={(delta) => {
                 setSelectedMonthKey((prev) => shiftMonthKey(prev, delta));
@@ -1413,13 +1877,30 @@ export default function App() {
               }}
               onOpenQuickAdd={() => {
                 setEditingExpense(null);
+                setQuickAddInitialMode('expense');
                 setQuickAddOpen(true);
               }}
+              onOpenIncomeAdd={() => {
+                setEditingExpense(null);
+                setQuickAddInitialMode('income');
+                setQuickAddOpen(true);
+              }}
+              onOpenGoalModal={() => {
+                setSettingsIntent({ tab: 'budget', modal: 'goal', nonce: Date.now() });
+                setActiveTab('profile');
+              }}
+              onOpenReminderModal={() => {
+                setSettingsIntent({ tab: 'account', modal: 'reminder', nonce: Date.now() });
+                setActiveTab('profile');
+              }}
+              onToggleReminderDone={handleToggleReminderDone}
+              onSelectSemester={handleSetActiveSemester}
               onOpenOnboarding={() => setOnboardingDismissed(false)}
               onBackToCurrentMonth={() => {
                 setSelectedMonthKey(currentPeriodKey);
                 advanceSmartTip();
               }}
+              debtSummary={debtSummary}
             />
           )}
 
@@ -1436,11 +1917,13 @@ export default function App() {
               onBackToCurrentMonth={() => setSelectedMonthKey(currentPeriodKey)}
               onEditExpense={(exp) => {
                 setEditingExpense(exp);
+                setQuickAddInitialMode('expense');
                 setQuickAddOpen(true);
               }}
               onDeleteExpense={handleDeleteExpenseWithUndo}
               onOpenQuickAdd={() => {
                 setEditingExpense(null);
+                setQuickAddInitialMode('expense');
                 setQuickAddOpen(true);
               }}
             />
@@ -1476,9 +1959,32 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'debts' && firebaseUid && (
+            <DebtsView
+              lang={state.lang}
+              uid={firebaseUid}
+              accountHolderName={state.user.name}
+              debts={debts}
+              isLoading={debtsLoading}
+              hasMore={debtsHasMore}
+              loadingMore={debtsLoadingMore}
+              onLoadMore={handleLoadMoreDebts}
+              onCreateDebt={handleCreateDebtRecord}
+              onUpdateDebtDetails={handleUpdateDebtDetails}
+              onRecordPayment={handleRecordDebtPayment}
+              onVoidPayment={handleVoidDebtPayment}
+              onArchiveToggle={handleArchiveDebtToggle}
+              onCancelDebt={handleCancelDebtRecord}
+              onDebtUpdated={handleDebtUpdated}
+              onDeleteSettledDebt={handleDeleteSettledDebtRecord}
+              onShowToast={showToast}
+            />
+          )}
+
           {activeTab === 'insights' && (
             <InsightsView
               lang={state.lang}
+              now={now}
               todayMonthKey={currentPeriodKey}
               selectedMonthKey={selectedMonthKey}
               cycleMode={state.user.budgetCycleMode}
@@ -1495,10 +2001,23 @@ export default function App() {
                 advanceSmartTip();
               }}
               totalIncome={metrics.totalIncome}
+              totalCommitments={metrics.totalCommitments}
               totalSpent={metrics.totalSpent}
               dailySafeToSpend={metrics.dailySafeToSpend}
               dailySafeToSpendEnabled={state.user.dailySafeToSpendEnabled}
               budgetLimitsEnabled={state.user.budgetLimitsEnabled}
+              budgetAlertThresholdPct={state.user.budgetAlertThresholdPct}
+              incomeSources={state.incomeSources}
+              monthlyAllowance={state.user.monthlyAllowance}
+              commitments={state.commitments}
+              groupBills={state.groupBills}
+              settlements={state.settlements}
+              savingsGoals={state.savingsGoals}
+              semesters={state.semesters}
+              debts={debts}
+              academicReminders={state.academicReminders}
+              userName={state.user.name}
+              campus={state.user.campus}
               categories={state.categories}
               categoryTotals={metrics.categoryTotals}
               expenses={state.expenses}
@@ -1508,6 +2027,12 @@ export default function App() {
               onOpenReceiptScanner={() => setScannerOpen(true)}
               onOpenQuickAdd={() => {
                 setEditingExpense(null);
+                setQuickAddInitialMode('expense');
+                setQuickAddOpen(true);
+              }}
+              onOpenIncomeAdd={() => {
+                setEditingExpense(null);
+                setQuickAddInitialMode('income');
                 setQuickAddOpen(true);
               }}
             />
@@ -1524,6 +2049,9 @@ export default function App() {
               commitments={state.commitments}
               recurringItems={state.recurringItems}
               savingsGoals={state.savingsGoals}
+              semesters={state.semesters}
+              academicReminders={state.academicReminders}
+              externalIntent={settingsIntent}
               totalIncome={metrics.totalIncome}
               totalCommitments={metrics.totalCommitments}
               netFreeToSpend={metrics.netFreeToSpend}
@@ -1532,6 +2060,7 @@ export default function App() {
               onToggleCarryOver={handleToggleCarryOver}
               onToggleBudgetLimits={handleToggleBudgetLimits}
               onToggleDailySafeToSpend={handleToggleDailySafeToSpend}
+              onUpdateBudgetSettings={handleUpdateBudgetSettings}
               onUpdateBudgetCycle={handleUpdateBudgetCycle}
               onUpdateReminderPrefs={handleUpdateReminderPrefs}
               onAddIncome={handleAddIncome}
@@ -1543,6 +2072,11 @@ export default function App() {
               onDeleteRecurring={handleDeleteRecurring}
               onSaveSavingsGoal={handleSaveSavingsGoal}
               onDeleteSavingsGoal={handleDeleteSavingsGoal}
+              onSaveSemester={handleSaveSemester}
+              onSetActiveSemester={handleSetActiveSemester}
+              onDeleteSemester={handleDeleteSemester}
+              onSaveReminder={handleSaveReminder}
+              onDeleteReminder={handleDeleteReminder}
               onUpdateProfile={handleUpdateProfile}
               onUpdateAvatar={handleUpdateAvatar}
               onDownloadAllData={() => {
@@ -1587,6 +2121,7 @@ export default function App() {
         categories={state.categories}
         expenses={state.expenses}
         editingExpense={editingExpense}
+        initialMode={quickAddInitialMode}
         defaultDateKey={
           selectedMonthKey === currentPeriodKey ? todayParts.dateKey : metrics.cycleRange.startDateKey
         }
@@ -1595,6 +2130,11 @@ export default function App() {
           setEditingExpense(null);
         }}
         onSave={handleSaveExpense}
+        onAddIncome={handleAddIncome}
+        onOpenReceiptScanner={() => {
+          setQuickAddOpen(false);
+          setScannerOpen(true);
+        }}
       />
 
       <AiAssistantModal
@@ -1616,6 +2156,32 @@ export default function App() {
           daysLeft: metrics.daysLeft,
           categoryTotals: metrics.categoryTotals,
           totalOwedInGroups: metrics.totalOwed,
+          weeklyBudgetTarget: state.user.weeklyBudgetTarget ?? 0,
+          budgetAlertThresholdPct: state.user.budgetAlertThresholdPct ?? 80,
+          savingsGoals: state.savingsGoals.map((g) => ({
+            title: g.title,
+            currentAmount: g.currentAmount,
+            targetAmount: g.targetAmount,
+            targetDateKey: g.targetDateKey,
+          })),
+          activeSemester: semesterMetrics
+            ? {
+                name: semesterMetrics.semester.name,
+                budgetAmount: semesterMetrics.semester.budgetAmount,
+                totalSpent: semesterMetrics.totalSpent,
+                remainingBudget: semesterMetrics.remainingBudget,
+                netCashFlow: semesterMetrics.netCashFlow,
+                daysLeft: semesterMetrics.daysLeft,
+              }
+            : null,
+          upcomingReminders: upcomingPayments.slice(0, 5).map((u) => ({
+            title: u.title,
+            amount: u.amount,
+            dueDateKey: u.dueDateKey,
+            daysUntil: u.daysUntil,
+            source: u.source,
+          })),
+          debtSummary,
         }}
       />
 

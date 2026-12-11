@@ -4,6 +4,7 @@ import {
   Bus,
   Coffee,
   Ellipsis,
+  FileText,
   Gamepad2,
   GraduationCap,
   HeartPulse,
@@ -12,6 +13,7 @@ import {
   Smartphone,
   Tag,
   Utensils,
+  Wifi,
   Zap,
 } from 'lucide-react';
 
@@ -21,6 +23,8 @@ export const CATEGORY_ICON_OPTIONS = [
   'home',
   'zap',
   'book-open',
+  'file-text',
+  'wifi',
   'gamepad-2',
   'heart-pulse',
   'coffee',
@@ -56,6 +60,10 @@ export const CategoryIcon: React.FC<CategoryIconProps> = ({
       return <Zap size={size} className={className} />;
     case 'book-open':
       return <BookOpen size={size} className={className} />;
+    case 'file-text':
+      return <FileText size={size} className={className} />;
+    case 'wifi':
+      return <Wifi size={size} className={className} />;
     case 'gamepad-2':
       return <Gamepad2 size={size} className={className} />;
     case 'heart-pulse':

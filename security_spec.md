@@ -23,3 +23,25 @@
 10. **Orphaned Settlement**: `uid1` creating `/users/uid1/settlements/s1` referencing a nonexistent `groupId`.
 11. **Terminal State Bypass**: `uid1` updating a settlement whose `existing().status == 'settled'` back to `'action_needed'`.
 12. **Resource Exhaustion (1MB String)**: `uid1` writing a 2,000-character `description` on an expense (`> 120` chars).
+
+## 3. Phase 1 Debt & Lending Invariants
+1. **Owner-Only Tenant Isolation**: Every `/users/{userId}/debts/{debtId}` and `/users/{userId}/debts/{debtId}/payments/{paymentId}` document belongs exclusively to `userId` (`ownerId == userId == request.auth.uid`), with immutable `ownerId` and `createdAt`.
+2. **Immutable Financial Core on Update**: `direction`, `currency`, `principalAmount`, `feeAmount`, `totalAmount`, `createdDateKey`, and `monthKey` cannot be altered after creation.
+3. **Zero-Drift Balance Conservation**: On uncancelled debts, `paidAmount + remainingAmount == totalAmount`, `0 <= paidAmount <= totalAmount`, and initial `create` must start at `paidAmount == 0`, `paymentCount == 0`, and `status == 'active'`.
+4. **Atomic Payment & Reversal Integrity (`get` + `getAfter`)**:
+   - Creating a `/payments/{paymentId}` document requires parent `/debts/{debtId}` to be in `'active'` or `'partially_paid'`, have `remainingAmount >= payment.amount`, and atomically update the parent debt's `paidAmount` (+`payment.amount`) and `paymentCount` (+1) in the same transaction/batch.
+   - Voiding a payment (`posted -> voided`) requires atomically subtracting `payment.amount` from the parent debt's `paidAmount` and decrementing `paymentCount` by 1.
+5. **Terminal State Locking**: Cancelled debts (`status == 'cancelled'`) reject all updates and payments; settled debts (`status == 'settled'`) reject new payments; voided payments (`status == 'voided'`) cannot be un-voided or modified.
+
+## 4. Debt & Lending Adversarial Cases (Expected: PERMISSION_DENIED)
+19. **Overpayment Creation**: `uid1` creating `/users/uid1/debts/d1/payments/p1` with `amount > parent.remainingAmount`.
+20. **Standalone Payment Without Parent Balance Update**: `uid1` creating `/payments/p1` outside an atomic transaction updating parent `/debts/d1`.
+21. **Payment Against Settled or Cancelled Debt**: `uid1` creating `/payments/p1` on a debt with `status == 'settled'` or `'cancelled'`.
+22. **Financial Tampering via Metadata Update**: `uid1` updating `principalAmount` or `totalAmount` on an existing debt.
+23. **Double-Void Reversal**: `uid1` updating a payment whose `existing().status == 'voided'`.
+24. **Cancel Debt With Posted Payments**: `uid1` setting `status: 'cancelled'` on a debt with `paymentCount > 0`.
+
+## 5. Phase 2 Semester & Academic Reminder Invariants
+1. **Owner-Only Subcollections**: `/users/{userId}/semesters/{semesterId}` and `/users/{userId}/reminders/{reminderId}` strictly enforce `ownerId == userId == request.auth.uid`, valid IDs, `createdAt == request.time` on creation, immutable `ownerId`/`createdAt`, and `existsAfter(/users/{userId})`.
+2. **Bounded Preferences & Dates**: `budgetAlertThresholdPct` must be an integer `50..99`; `weeklyBudgetTarget` is `0..100000`; `SemesterPlan.endDateKey >= startDateKey`; `AcademicReminder.category` is strictly enumerated (`tuition`, `hostel`, `registration`, `bill`, `book`, `other`).
+3. **Expense Notes Bounds**: Optional `notes` on expenses is limited to `<= 300` characters.

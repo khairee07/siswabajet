@@ -613,6 +613,11 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
                                 {translateCategory(lang, normalized, cat?.nameBm)} ·{' '}
                                 {formatShortDate(exp.dateKey, lang)} · {exp.paymentMethod}
                               </p>
+                              {exp.notes && exp.notes.trim() !== exp.description.trim() && (
+                                <p className="text-[11px] text-on-surface-variant/85 truncate mt-0.5">
+                                  {exp.notes}
+                                </p>
+                              )}
                             </div>
                           </div>
 

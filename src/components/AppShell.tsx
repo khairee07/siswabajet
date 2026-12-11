@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import {
   Bell,
+  Camera,
   ChevronRight,
+  HandCoins,
   Home,
   Lightbulb,
   PieChart,
@@ -41,18 +43,24 @@ interface AppShellProps {
   onBreadcrumbParentClick?: () => void;
   onSelectTab: (tab: NavTab) => void;
   onOpenQuickAdd: () => void;
+  onOpenPhotoViewer?: () => void;
   user: UserProfile;
   activeGroup?: SplitGroup;
   remainingBalance: number;
   daysLeft: number;
   daysRemainingAfterToday?: number;
   alerts: AppAlert[];
+  debtSummary?: {
+    totalOwedRemaining: number;
+    totalLentRemaining: number;
+    netPosition: number;
+  };
   smartTip?: SmartMoneyTipResult;
   onCycleSmartTip?: () => void;
   children: React.ReactNode;
 }
 
-const NAV_ITEMS: Array<{
+const MOBILE_NAV_ITEMS: Array<{
   id: NavTab;
   Icon: React.FC<{ size?: number }>;
   key: 'nav_dashboard' | 'nav_expenses' | 'nav_groups' | 'nav_insights' | 'nav_profile';
@@ -60,6 +68,25 @@ const NAV_ITEMS: Array<{
   { id: 'dashboard', Icon: Home, key: 'nav_dashboard' },
   { id: 'expenses', Icon: Receipt, key: 'nav_expenses' },
   { id: 'groups', Icon: Users, key: 'nav_groups' },
+  { id: 'insights', Icon: PieChart, key: 'nav_insights' },
+  { id: 'profile', Icon: Settings, key: 'nav_profile' },
+];
+
+const DESKTOP_NAV_ITEMS: Array<{
+  id: NavTab;
+  Icon: React.FC<{ size?: number }>;
+  key:
+    | 'nav_dashboard'
+    | 'nav_expenses'
+    | 'nav_groups'
+    | 'nav_debts'
+    | 'nav_insights'
+    | 'nav_profile';
+}> = [
+  { id: 'dashboard', Icon: Home, key: 'nav_dashboard' },
+  { id: 'expenses', Icon: Receipt, key: 'nav_expenses' },
+  { id: 'groups', Icon: Users, key: 'nav_groups' },
+  { id: 'debts', Icon: HandCoins, key: 'nav_debts' },
   { id: 'insights', Icon: PieChart, key: 'nav_insights' },
   { id: 'profile', Icon: Settings, key: 'nav_profile' },
 ];
@@ -81,6 +108,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   daysLeft,
   daysRemainingAfterToday,
   alerts,
+  debtSummary,
   smartTip,
   onCycleSmartTip,
   children,
@@ -106,9 +134,11 @@ export const AppShell: React.FC<AppShellProps> = ({
         ? t(lang, 'nav_expenses')
         : activeTab === 'groups'
           ? t(lang, 'nav_groups')
-          : activeTab === 'insights'
-            ? t(lang, 'nav_insights')
-            : t(lang, 'nav_profile');
+          : activeTab === 'debts'
+            ? t(lang, 'debts_title')
+            : activeTab === 'insights'
+              ? t(lang, 'nav_insights')
+              : t(lang, 'nav_profile');
 
   return (
     <div className="min-h-dvh w-full overflow-x-hidden ambient-canvas text-on-surface selection:bg-primary-fixed selection:text-on-primary-fixed flex">
@@ -129,7 +159,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           </button>
 
           <nav aria-label="Main Navigation" className="flex flex-col gap-1">
-            {NAV_ITEMS.map((item) => {
+            {DESKTOP_NAV_ITEMS.map((item) => {
               const isActive = activeTab === item.id;
               const NavIcon = item.Icon;
               return (
@@ -153,7 +183,37 @@ export const AppShell: React.FC<AppShellProps> = ({
         </div>
 
         {/* Contextual Sidebar Card */}
-        {activeTab === 'groups' && activeGroup ? (
+        {activeTab === 'debts' && debtSummary ? (
+          <div className="glass-card rounded-2xl p-4 flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-on-primary-fixed bg-primary-fixed px-2.5 py-0.5 rounded-full">
+                {t(lang, 'nav_debts')}
+              </span>
+              <HandCoins size={16} className="text-on-surface-variant" />
+            </div>
+            <div className="space-y-1 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-on-surface-variant">{t(lang, 'i_owe')}</span>
+                <span className="font-bold text-danger tabular-nums">
+                  {formatRM(debtSummary.totalOwedRemaining)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-on-surface-variant">{t(lang, 'owed_to_me')}</span>
+                <span className="font-bold text-success tabular-nums">
+                  {formatRM(debtSummary.totalLentRemaining)}
+                </span>
+              </div>
+            </div>
+            <div className="pt-2 border-t border-outline-variant/40 flex items-center justify-between">
+              <span className="text-xs text-on-surface-variant">{t(lang, 'net_position')}</span>
+              <span className="text-sm font-semibold text-on-surface tabular-nums">
+                {debtSummary.netPosition > 0 ? '+' : debtSummary.netPosition < 0 ? '-' : ''}
+                {formatRM(Math.abs(debtSummary.netPosition))}
+              </span>
+            </div>
+          </div>
+        ) : activeTab === 'groups' && activeGroup ? (
           <div className="glass-card rounded-2xl p-4 flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold text-on-primary-fixed bg-primary-fixed px-2.5 py-0.5 rounded-full">
@@ -283,9 +343,23 @@ export const AppShell: React.FC<AppShellProps> = ({
             </p>
           </div>
 
-          {/* Right Controls: Offline status (when offline) + Alerts Bell */}
+          {/* Right Controls: Offline status (when offline) + Mobile Debts Shortcut + Alerts Bell */}
           <div className="flex items-center gap-2 shrink-0">
             <OfflineIndicator lang={lang} />
+
+            <button
+              type="button"
+              aria-label={t(lang, 'debts_title')}
+              title={t(lang, 'debts_title')}
+              onClick={() => onSelectTab('debts')}
+              className={`md:hidden w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl border flex items-center justify-center transition-colors ${
+                activeTab === 'debts'
+                  ? 'bg-primary text-on-primary border-primary shadow-sm'
+                  : 'bg-surface-container-low/90 border-outline-variant/35 text-on-surface hover:bg-surface-container'
+              }`}
+            >
+              <HandCoins size={18} />
+            </button>
 
             <div className="relative">
               <button
@@ -376,7 +450,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         aria-label="Mobile Navigation"
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 items-center px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-surface/96 backdrop-blur-lg shadow-[0_-4px_20px_-4px_rgba(15,23,42,0.08)] border-t border-outline-variant/30"
       >
-        {NAV_ITEMS.map((item) => {
+        {MOBILE_NAV_ITEMS.map((item) => {
           const isActive = activeTab === item.id;
           const NavIcon = item.Icon;
           return (

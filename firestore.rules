@@ -50,7 +50,8 @@ service cloud.firestore {
           'ownerId', 'displayName', 'firstName', 'campus', 'avatarUrl', 'lang', 'theme',
           'paydayDay', 'budgetCycleMode', 'monthlyAllowance', 'carryOverEnabled',
           'budgetLimitsEnabled', 'dailySafeToSpendEnabled', 'onboardingCompleted',
-          'reminderPrefs', 'savingsGoal', 'savedThisMonth', 'seeded', 'createdAt', 'updatedAt'
+          'reminderPrefs', 'weeklyBudgetTarget', 'budgetAlertThresholdPct', 'activeSemesterId',
+          'savingsGoal', 'savedThisMonth', 'seeded', 'createdAt', 'updatedAt'
         ])
         && data.ownerId == userId
         && isValidId(data.ownerId)
@@ -76,6 +77,9 @@ service cloud.firestore {
         && (!('dailySafeToSpendEnabled' in data) || data.dailySafeToSpendEnabled is bool)
         && (!('onboardingCompleted' in data) || data.onboardingCompleted is bool)
         && (!('reminderPrefs' in data) || isValidReminderPrefs(data.reminderPrefs))
+        && (!('weeklyBudgetTarget' in data) || (data.weeklyBudgetTarget is number && data.weeklyBudgetTarget >= 0 && data.weeklyBudgetTarget <= 100000))
+        && (!('budgetAlertThresholdPct' in data) || (data.budgetAlertThresholdPct is int && data.budgetAlertThresholdPct >= 50 && data.budgetAlertThresholdPct <= 99))
+        && (!('activeSemesterId' in data) || (data.activeSemesterId is string && data.activeSemesterId.size() <= 128 && (data.activeSemesterId == '' || isValidId(data.activeSemesterId))))
         && data.savingsGoal is number && data.savingsGoal >= 0 && data.savingsGoal <= 100000
         && data.savedThisMonth is number && data.savedThisMonth >= 0 && data.savedThisMonth <= 100000
         && data.seeded is bool
@@ -121,7 +125,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId', 'description', 'amount', 'category', 'paymentMethod',
           'dateLabel', 'dateMs', 'dateKey', 'monthKey', 'isToday', 'isOneOff',
-          'groupTag', 'recurringId', 'createdAtMs', 'createdAt', 'updatedAt'
+          'groupTag', 'notes', 'recurringId', 'createdAtMs', 'createdAt', 'updatedAt'
         ])
         && data.ownerId == userId
         && isValidId(data.ownerId)
@@ -136,6 +140,7 @@ service cloud.firestore {
         && data.isToday is bool
         && data.isOneOff is bool
         && data.groupTag is string && data.groupTag.size() <= 60
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
         && (!('recurringId' in data) || (data.recurringId is string && data.recurringId.size() <= 128))
         && data.createdAtMs is number && data.createdAtMs > 0
         && data.createdAt is timestamp
@@ -228,6 +233,48 @@ service cloud.firestore {
         && data.currentAmount is number && data.currentAmount >= 0 && data.currentAmount <= 1000000
         && data.targetDateKey is string && data.targetDateKey.size() <= 10
         && isValidStr(data.icon, 1, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSemesterPlan(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'startDateKey', 'endDateKey', 'budgetAmount', 'notes', 'isActive', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'startDateKey', 'endDateKey', 'budgetAmount', 'notes', 'isActive', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidStr(data.name, 1, 80)
+        && isValidStr(data.startDateKey, 10, 10)
+        && isValidStr(data.endDateKey, 10, 10)
+        && data.endDateKey >= data.startDateKey
+        && data.budgetAmount is number && data.budgetAmount >= 0 && data.budgetAmount <= 500000
+        && data.notes is string && data.notes.size() <= 300
+        && data.isActive is bool
+        && data.createdAtMs is number && data.createdAtMs > 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAcademicReminder(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'category', 'amount', 'dueDateKey', 'notes', 'status', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'category', 'amount', 'dueDateKey', 'notes', 'status', 'linkedDebtId', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidStr(data.title, 1, 100)
+        && data.category in ['tuition', 'hostel', 'registration', 'bill', 'book', 'other']
+        && data.amount is number && data.amount >= 0 && data.amount <= 500000
+        && isValidStr(data.dueDateKey, 10, 10)
+        && data.notes is string && data.notes.size() <= 300
+        && data.status in ['pending', 'completed']
+        && (!('linkedDebtId' in data) || (data.linkedDebtId is string && data.linkedDebtId.size() <= 128 && (data.linkedDebtId == '' || isValidId(data.linkedDebtId))))
+        && data.createdAtMs is number && data.createdAtMs > 0
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -347,6 +394,163 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidDebtRecord(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'direction', 'counterpartyName', 'counterpartyPhone', 'title', 'notes',
+          'currency', 'principalAmount', 'feeAmount', 'totalAmount', 'paidAmount', 'remainingAmount',
+          'paymentCount', 'lastPaymentAmount', 'lastPaymentDateKey', 'lastPaymentAtMs',
+          'dueDateKey', 'createdDateKey', 'monthKey', 'status', 'linkedGroupId', 'linkedSettlementId',
+          'settledAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'direction', 'counterpartyName', 'counterpartyPhone', 'title', 'notes',
+          'currency', 'principalAmount', 'feeAmount', 'adjustmentAmount', 'totalAmount', 'paidAmount', 'remainingAmount',
+          'paymentCount', 'lastPaymentAmount', 'lastPaymentDateKey', 'lastPaymentAtMs',
+          'dueDateKey', 'createdDateKey', 'monthKey', 'status', 'linkedGroupId', 'linkedSettlementId',
+          'settledAtMs', 'updatedAtMs', 'archived', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.direction in ['owed', 'lent']
+        && isValidStr(data.counterpartyName, 1, 80)
+        && data.counterpartyPhone is string && data.counterpartyPhone.size() <= 30
+        && isValidStr(data.title, 1, 120)
+        && data.notes is string && data.notes.size() <= 300
+        && data.currency == 'MYR'
+        && data.principalAmount is number && data.principalAmount > 0 && data.principalAmount <= 1000000
+        && data.feeAmount is number && data.feeAmount >= 0 && data.feeAmount <= 500000
+        && data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 1500000
+        && (
+          (!('adjustmentAmount' in data)
+            && (data.principalAmount + data.feeAmount - data.totalAmount) >= -0.005
+            && (data.principalAmount + data.feeAmount - data.totalAmount) <= 0.005)
+          || ('adjustmentAmount' in data
+            && data.adjustmentAmount is number
+            && data.adjustmentAmount >= -1000000
+            && data.adjustmentAmount <= 500000
+            && (data.principalAmount + data.feeAmount + data.adjustmentAmount - data.totalAmount) >= -0.005
+            && (data.principalAmount + data.feeAmount + data.adjustmentAmount - data.totalAmount) <= 0.005)
+        )
+        && data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= data.totalAmount
+        && data.remainingAmount is number && data.remainingAmount >= 0 && data.remainingAmount <= data.totalAmount
+        && (
+          (data.status == 'cancelled' && data.remainingAmount == 0)
+          || (
+            data.status != 'cancelled'
+            && (data.paidAmount + data.remainingAmount - data.totalAmount) >= -0.005
+            && (data.paidAmount + data.remainingAmount - data.totalAmount) <= 0.005
+          )
+        )
+        && data.paymentCount is int && data.paymentCount >= 0 && data.paymentCount <= 100000
+        && data.lastPaymentAmount is number && data.lastPaymentAmount >= 0 && data.lastPaymentAmount <= 1500000
+        && data.lastPaymentDateKey is string && (data.lastPaymentDateKey == '' || data.lastPaymentDateKey.size() == 10)
+        && data.lastPaymentAtMs is number && data.lastPaymentAtMs >= 0
+        && data.dueDateKey is string && (data.dueDateKey == '' || data.dueDateKey.size() == 10)
+        && isValidStr(data.createdDateKey, 10, 10)
+        && isValidStr(data.monthKey, 7, 7)
+        && data.status in ['active', 'partially_paid', 'settled', 'cancelled']
+        && data.linkedGroupId is string && (data.linkedGroupId == '' || isValidId(data.linkedGroupId))
+        && data.linkedSettlementId is string && (data.linkedSettlementId == '' || isValidId(data.linkedSettlementId))
+        && data.settledAtMs is number && data.settledAtMs >= 0
+        && data.updatedAtMs is number && data.updatedAtMs > 0
+        && (!('archived' in data) || data.archived is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDebtPayment(data, userId, debtId) {
+      return data.keys().hasAll([
+          'ownerId', 'debtId', 'amount', 'paymentMethod', 'paidDateKey', 'paidAtMs',
+          'note', 'referenceCode', 'status', 'voidReason', 'balanceBefore', 'balanceAfter',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'debtId', 'amount', 'paymentMethod', 'paidDateKey', 'paidAtMs',
+          'note', 'referenceCode', 'status', 'voidReason', 'balanceBefore', 'balanceAfter',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.debtId == debtId
+        && isValidId(data.ownerId)
+        && isValidId(data.debtId)
+        && data.amount is number && data.amount > 0 && data.amount <= 1500000
+        && data.paymentMethod in ['Cash', 'DuitNow', 'TNG eWallet', 'Card', 'Bank']
+        && isValidStr(data.paidDateKey, 10, 10)
+        && data.paidAtMs is number && data.paidAtMs > 0
+        && data.note is string && data.note.size() <= 200
+        && data.referenceCode is string && data.referenceCode.size() <= 64
+        && data.status in ['posted', 'voided']
+        && data.voidReason is string && data.voidReason.size() <= 120
+        && data.balanceBefore is number && data.balanceBefore >= 0 && data.balanceBefore <= 1500000
+        && data.balanceAfter is number && data.balanceAfter >= 0 && data.balanceAfter <= data.balanceBefore
+        && (data.balanceBefore - data.balanceAfter - data.amount) >= -0.005
+        && (data.balanceBefore - data.balanceAfter - data.amount) <= 0.005
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDebtAdjustment(data, userId, debtId) {
+      return data.keys().hasAll([
+          'ownerId', 'debtId', 'kind', 'signedAmount', 'note', 'effectiveDateKey',
+          'createdAtMs', 'totalBefore', 'totalAfter', 'balanceBefore', 'balanceAfter',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'debtId', 'kind', 'signedAmount', 'note', 'effectiveDateKey',
+          'createdAtMs', 'totalBefore', 'totalAfter', 'balanceBefore', 'balanceAfter',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.debtId == debtId
+        && isValidId(data.ownerId)
+        && isValidId(data.debtId)
+        && data.kind in ['fee', 'interest', 'discount', 'waiver']
+        && data.signedAmount is number
+        && data.signedAmount >= -1000000
+        && data.signedAmount <= 500000
+        && (
+          (data.kind in ['fee', 'interest'] && data.signedAmount > 0)
+          || (data.kind in ['discount', 'waiver'] && data.signedAmount < 0)
+        )
+        && data.note is string && data.note.size() <= 200
+        && isValidStr(data.effectiveDateKey, 10, 10)
+        && data.createdAtMs is number && data.createdAtMs > 0
+        && data.totalBefore is number && data.totalBefore > 0 && data.totalBefore <= 1500000
+        && data.totalAfter is number && data.totalAfter > 0 && data.totalAfter <= 1500000
+        && (data.totalBefore + data.signedAmount - data.totalAfter) >= -0.005
+        && (data.totalBefore + data.signedAmount - data.totalAfter) <= 0.005
+        && data.balanceBefore is number && data.balanceBefore >= 0 && data.balanceBefore <= 1500000
+        && data.balanceAfter is number && data.balanceAfter >= 0 && data.balanceAfter <= 1500000
+        && (data.balanceBefore + data.signedAmount - data.balanceAfter) >= -0.005
+        && (data.balanceBefore + data.signedAmount - data.balanceAfter) <= 0.005
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDebtInstallment(data, userId, debtId) {
+      return data.keys().hasAll([
+          'ownerId', 'debtId', 'sequence', 'dueDateKey', 'amount', 'paidAmount',
+          'status', 'note', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'debtId', 'sequence', 'dueDateKey', 'amount', 'paidAmount',
+          'status', 'note', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.debtId == debtId
+        && isValidId(data.ownerId)
+        && isValidId(data.debtId)
+        && data.sequence is int && data.sequence >= 1 && data.sequence <= 36
+        && isValidStr(data.dueDateKey, 10, 10)
+        && data.amount is number && data.amount > 0 && data.amount <= 1500000
+        && data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= data.amount
+        && data.status in ['pending', 'partial', 'paid']
+        && data.note is string && data.note.size() <= 120
+        && data.updatedAtMs is number && data.updatedAtMs > 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Collection Match Blocks
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -377,6 +581,10 @@ service cloud.firestore {
           || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'firstName', 'monthlyAllowance', 'onboardingCompleted', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['onboardingCompleted', 'updatedAt'])
           || incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['weeklyBudgetTarget', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['budgetAlertThresholdPct', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['weeklyBudgetTarget', 'budgetAlertThresholdPct', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['activeSemesterId', 'updatedAt'])
         );
       allow delete: if isValidId(userId) && isOwner(userId);
 
@@ -426,7 +634,7 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'description', 'amount', 'category', 'paymentMethod',
             'dateLabel', 'dateMs', 'dateKey', 'monthKey', 'isToday', 'isOneOff',
-            'groupTag', 'createdAtMs', 'updatedAt'
+            'groupTag', 'notes', 'createdAtMs', 'updatedAt'
           ]);
         allow delete: if isValidId(userId) && isValidId(expenseId) && isOwner(userId);
       }
@@ -503,6 +711,48 @@ service cloud.firestore {
             'title', 'targetAmount', 'currentAmount', 'targetDateKey', 'icon', 'updatedAt'
           ]);
         allow delete: if isValidId(userId) && isValidId(goalId) && isOwner(userId);
+      }
+
+      match /semesters/{semesterId} {
+        allow get: if isValidId(userId) && isValidId(semesterId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(semesterId) && isOwner(userId)
+          && isValidSemesterPlan(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) && isValidId(semesterId) && isOwner(userId)
+          && isValidSemesterPlan(incoming(), userId)
+          && isImmutableOwnerAndCreatedAt()
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'startDateKey', 'endDateKey', 'budgetAmount', 'notes', 'isActive', 'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(userId) && isValidId(semesterId) && isOwner(userId);
+      }
+
+      match /reminders/{reminderId} {
+        allow get: if isValidId(userId) && isValidId(reminderId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(reminderId) && isOwner(userId)
+          && isValidAcademicReminder(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) && isValidId(reminderId) && isOwner(userId)
+          && isValidAcademicReminder(incoming(), userId)
+          && isImmutableOwnerAndCreatedAt()
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'category', 'amount', 'dueDateKey', 'notes', 'status', 'linkedDebtId', 'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(userId) && isValidId(reminderId) && isOwner(userId);
       }
 
       match /groups/{groupId} {
@@ -594,6 +844,207 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['icon', 'badge', 'badgeTone', 'title', 'description', 'order', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(insightId) && isOwner(userId);
+      }
+
+      match /debts/{debtId} {
+        allow get: if isValidId(userId) && isValidId(debtId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(debtId) && isOwner(userId)
+          && isValidDebtRecord(incoming(), userId)
+          && incoming().paidAmount == 0
+          && incoming().remainingAmount == incoming().totalAmount
+          && incoming().paymentCount == 0
+          && incoming().lastPaymentAmount == 0
+          && incoming().lastPaymentDateKey == ''
+          && incoming().lastPaymentAtMs == 0
+          && incoming().settledAtMs == 0
+          && incoming().status == 'active'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) && isValidId(debtId) && isOwner(userId)
+          && isValidDebtRecord(incoming(), userId)
+          && isImmutableOwnerAndCreatedAt()
+          && incoming().direction == existing().direction
+          && incoming().currency == existing().currency
+          && incoming().principalAmount == existing().principalAmount
+          && incoming().feeAmount == existing().feeAmount
+          && incoming().createdDateKey == existing().createdDateKey
+          && incoming().monthKey == existing().monthKey
+          && incoming().updatedAt == request.time
+          && existing().status != 'cancelled'
+          && (
+            (
+              incoming().totalAmount == existing().totalAmount
+              && (
+                (!('adjustmentAmount' in existing()) && !('adjustmentAmount' in incoming()))
+                || ('adjustmentAmount' in existing() && 'adjustmentAmount' in incoming() && incoming().adjustmentAmount == existing().adjustmentAmount)
+              )
+              && (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'counterpartyName', 'counterpartyPhone', 'title', 'notes', 'dueDateKey', 'updatedAtMs', 'updatedAt'
+                ])
+                || (
+                  existing().status == 'active'
+                  && existing().paymentCount == 0
+                  && existing().paidAmount == 0
+                  && incoming().status == 'cancelled'
+                  && incoming().remainingAmount == 0
+                  && incoming().diff(existing()).affectedKeys().hasOnly([
+                    'status', 'remainingAmount', 'updatedAtMs', 'updatedAt'
+                  ])
+                )
+                || (
+                  existing().status == 'settled'
+                  && incoming().status == 'settled'
+                  && incoming().diff(existing()).affectedKeys().hasOnly([
+                    'archived', 'updatedAtMs', 'updatedAt'
+                  ])
+                )
+                || (
+                  existing().status in ['active', 'partially_paid', 'settled']
+                  && incoming().status in ['active', 'partially_paid', 'settled']
+                  && (
+                    (incoming().status == 'settled' && incoming().remainingAmount == 0)
+                    || (incoming().status != 'settled' && incoming().remainingAmount > 0)
+                  )
+                  && incoming().diff(existing()).affectedKeys().hasOnly([
+                    'paidAmount', 'remainingAmount', 'paymentCount',
+                    'lastPaymentAmount', 'lastPaymentDateKey', 'lastPaymentAtMs',
+                    'status', 'settledAtMs', 'updatedAtMs', 'updatedAt'
+                  ])
+                )
+              )
+            )
+            || (
+              existing().status in ['active', 'partially_paid', 'settled']
+              && incoming().status in ['active', 'partially_paid', 'settled']
+              && 'adjustmentAmount' in incoming()
+              && incoming().totalAmount >= incoming().paidAmount
+              && (
+                (incoming().status == 'settled' && incoming().remainingAmount == 0)
+                || (incoming().status != 'settled' && incoming().remainingAmount > 0)
+              )
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'adjustmentAmount', 'totalAmount', 'remainingAmount',
+                'status', 'settledAtMs', 'updatedAtMs', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(debtId) && isOwner(userId)
+          && (
+            existing().status == 'settled'
+            || !exists(/databases/$(database)/documents/users/$(userId))
+          );
+
+        match /payments/{paymentId} {
+          allow get: if isValidId(userId) && isValidId(debtId) && isValidId(paymentId) && isOwner(userId);
+          allow list: if isValidId(debtId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isValidId(userId) && isValidId(debtId) && isValidId(paymentId) && isOwner(userId)
+            && isValidDebtPayment(incoming(), userId, debtId)
+            && incoming().status == 'posted'
+            && incoming().voidReason == ''
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && exists(/databases/$(database)/documents/users/$(userId)/debts/$(debtId))
+            && get(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.status in ['active', 'partially_paid']
+            && get(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.remainingAmount >= (incoming().amount - 0.005)
+            && (
+              getAfter(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.paidAmount
+              - get(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.paidAmount
+              - incoming().amount
+            ) >= -0.005
+            && (
+              getAfter(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.paidAmount
+              - get(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.paidAmount
+              - incoming().amount
+            ) <= 0.005
+            && getAfter(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.paymentCount
+              == get(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.paymentCount + 1;
+          allow update: if isValidId(userId) && isValidId(debtId) && isValidId(paymentId) && isOwner(userId)
+            && isValidDebtPayment(incoming(), userId, debtId)
+            && isImmutableOwnerAndCreatedAt()
+            && incoming().debtId == existing().debtId
+            && incoming().updatedAt == request.time
+            && existing().status == 'posted'
+            && incoming().status == 'voided'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'voidReason', 'updatedAt'])
+            && exists(/databases/$(database)/documents/users/$(userId)/debts/$(debtId))
+            && get(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.status != 'cancelled'
+            && (
+              get(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.paidAmount
+              - getAfter(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.paidAmount
+              - existing().amount
+            ) >= -0.005
+            && (
+              get(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.paidAmount
+              - getAfter(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.paidAmount
+              - existing().amount
+            ) <= 0.005
+            && getAfter(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.paymentCount
+              == get(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.paymentCount - 1;
+          allow delete: if isValidId(userId) && isValidId(debtId) && isValidId(paymentId) && isOwner(userId)
+            && (
+              !exists(/databases/$(database)/documents/users/$(userId))
+              || (
+                exists(/databases/$(database)/documents/users/$(userId)/debts/$(debtId))
+                && get(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.status == 'settled'
+              )
+            );
+        }
+
+        match /adjustments/{adjustmentId} {
+          allow get: if isValidId(userId) && isValidId(debtId) && isValidId(adjustmentId) && isOwner(userId);
+          allow list: if isValidId(debtId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isValidId(userId) && isValidId(debtId) && isValidId(adjustmentId) && isOwner(userId)
+            && isValidDebtAdjustment(incoming(), userId, debtId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && exists(/databases/$(database)/documents/users/$(userId)/debts/$(debtId))
+            && get(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.status in ['active', 'partially_paid', 'settled']
+            && getAfter(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.principalAmount
+              == get(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.principalAmount
+            && (
+              getAfter(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.totalAmount
+              - get(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.totalAmount
+              - incoming().signedAmount
+            ) >= -0.005
+            && (
+              getAfter(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.totalAmount
+              - get(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.totalAmount
+              - incoming().signedAmount
+            ) <= 0.005;
+          allow update: if false;
+          allow delete: if isValidId(userId) && isValidId(debtId) && isValidId(adjustmentId) && isOwner(userId)
+            && (
+              !exists(/databases/$(database)/documents/users/$(userId))
+              || (
+                exists(/databases/$(database)/documents/users/$(userId)/debts/$(debtId))
+                && get(/databases/$(database)/documents/users/$(userId)/debts/$(debtId)).data.status == 'settled'
+              )
+            );
+        }
+
+        match /installments/{installmentId} {
+          allow get: if isValidId(userId) && isValidId(debtId) && isValidId(installmentId) && isOwner(userId);
+          allow list: if isValidId(debtId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+          allow create: if isValidId(userId) && isValidId(debtId) && isValidId(installmentId) && isOwner(userId)
+            && isValidDebtInstallment(incoming(), userId, debtId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && existsAfter(/databases/$(database)/documents/users/$(userId)/debts/$(debtId));
+          allow update: if isValidId(userId) && isValidId(debtId) && isValidId(installmentId) && isOwner(userId)
+            && isValidDebtInstallment(incoming(), userId, debtId)
+            && isImmutableOwnerAndCreatedAt()
+            && incoming().debtId == existing().debtId
+            && incoming().sequence == existing().sequence
+            && incoming().amount == existing().amount
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'paidAmount', 'status', 'dueDateKey', 'note', 'updatedAtMs', 'updatedAt'
+            ]);
+          allow delete: if isValidId(userId) && isValidId(debtId) && isValidId(installmentId) && isOwner(userId);
+        }
       }
     }
   }

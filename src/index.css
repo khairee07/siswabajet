@@ -243,3 +243,40 @@ html.dark .ambient-canvas {
   outline: 2px solid var(--color-primary, #00685f);
   outline-offset: 2px;
 }
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  body,
+  html {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  #debt-printable-statement,
+  #debt-printable-statement *,
+  #financial-report-printable,
+  #financial-report-printable * {
+    visibility: visible;
+  }
+
+  #debt-printable-statement,
+  #financial-report-printable {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-width: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    padding: 16px !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+}

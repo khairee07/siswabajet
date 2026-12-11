@@ -4,7 +4,7 @@ export type ThemeMode = 'light' | 'dark';
 
 export type BudgetCycleMode = 'calendar' | 'payday';
 
-export type NavTab = 'dashboard' | 'expenses' | 'groups' | 'insights' | 'profile';
+export type NavTab = 'dashboard' | 'expenses' | 'groups' | 'debts' | 'insights' | 'profile';
 
 export type ExpenseCategory = string;
 
@@ -60,6 +60,9 @@ export interface UserProfile {
   reminderPrefs: ReminderPreferences;
   isGuest?: boolean;
   avatarUrl?: string;
+  weeklyBudgetTarget?: number;
+  budgetAlertThresholdPct?: number;
+  activeSemesterId?: string;
 }
 
 export interface Expense {
@@ -75,6 +78,7 @@ export interface Expense {
   isToday: boolean;
   isOneOff: boolean;
   groupTag?: string;
+  notes?: string;
   recurringId?: string;
   createdAt: number;
 }
@@ -195,6 +199,37 @@ export interface AppAlert {
   actionTab?: NavTab;
 }
 
+export interface SemesterPlan {
+  id: string;
+  name: string;
+  startDateKey: string; // YYYY-MM-DD
+  endDateKey: string; // YYYY-MM-DD
+  budgetAmount: number;
+  notes: string;
+  isActive: boolean;
+  createdAtMs: number;
+}
+
+export type AcademicReminderCategory =
+  | 'tuition'
+  | 'hostel'
+  | 'registration'
+  | 'bill'
+  | 'book'
+  | 'other';
+
+export interface AcademicReminder {
+  id: string;
+  title: string;
+  category: AcademicReminderCategory;
+  amount: number;
+  dueDateKey: string; // YYYY-MM-DD
+  notes: string;
+  status: 'pending' | 'completed';
+  linkedDebtId?: string;
+  createdAtMs: number;
+}
+
 export interface AppState {
   isAuthenticated: boolean;
   profileLoaded: boolean;
@@ -206,6 +241,8 @@ export interface AppState {
   commitments: FixedCommitment[];
   recurringItems: RecurringTransaction[];
   savingsGoals: SavingsGoal[];
+  semesters: SemesterPlan[];
+  academicReminders: AcademicReminder[];
   savingsGoal: number;
   savedThisMonth: number;
   groups: SplitGroup[];

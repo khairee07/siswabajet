@@ -104,19 +104,46 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     setLastFailedPrompt(null);
   };
 
-  // Helper to render markdown-like formatting (bold **text**, RM currency callouts, bullet lists)
-  const renderFormattedText = (content: string) => {
+  // Safe pure-React formatter for **bold** segments, RM currency amounts, and bullet lists (zero dangerouslySetInnerHTML)
+  const renderInlineNodes = (lineText: string, isUser: boolean) => {
+    const tokenRegex = /(\*\*[^*]+\*\*|RM\s*\d+(?:,\d{3})*(?:\.\d{1,2})?)/g;
+    const parts = lineText.split(tokenRegex);
+    return parts.map((part, idx) => {
+      if (!part) return null;
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        return (
+          <strong key={idx} className="font-semibold">
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      if (/^RM\s*\d+(?:,\d{3})*(?:\.\d{1,2})?$/.test(part)) {
+        return (
+          <strong
+            key={idx}
+            className={isUser ? 'font-bold underline underline-offset-2' : 'text-primary font-semibold'}
+          >
+            {part}
+          </strong>
+        );
+      }
+      return <React.Fragment key={idx}>{part}</React.Fragment>;
+    });
+  };
+
+  const renderFormattedText = (content: string, isUser: boolean) => {
     const lines = content.split('\n');
     return lines.map((line, lineIdx) => {
-      // Highlight RM amounts or currency
-      const formattedLine = line.replace(/(RM\s*\d+(?:\.\d{2})?)/g, '<strong class="text-primary font-semibold">$1</strong>');
-      const isBullet = line.trim().startsWith('- ') || line.trim().startsWith('• ');
-      const cleanLine = isBullet ? line.trim().replace(/^[-•]\s*/, '') : line;
+      const trimmed = line.trim();
+      const isBullet = trimmed.startsWith('- ') || trimmed.startsWith('• ');
+      const cleanLine = isBullet ? trimmed.replace(/^[-•]\s*/, '') : line;
 
       return (
-        <div key={lineIdx} className={`${isBullet ? 'flex items-start gap-2 pl-1 my-1' : 'my-0.5'}`}>
-          {isBullet && <span className="text-primary mt-1 shrink-0">•</span>}
-          <span dangerouslySetInnerHTML={{ __html: isBullet ? cleanLine.replace(/(RM\s*\d+(?:\.\d{2})?)/g, '<strong class="text-primary font-semibold">$1</strong>') : formattedLine }} />
+        <div key={lineIdx} className={isBullet ? 'flex items-start gap-2 pl-1 my-1' : 'my-0.5'}>
+          {isBullet && (
+            <span className={isUser ? 'mt-0.5 shrink-0' : 'text-primary mt-0.5 shrink-0'}>•</span>
+          )}
+          <span className="break-words min-w-0">{renderInlineNodes(cleanLine, isUser)}</span>
         </div>
       );
     });
@@ -199,7 +226,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                     : 'bg-surface-container-low text-on-surface rounded-bl-sm border border-outline-variant/20 shadow-xs'
                 }`}
               >
-                {renderFormattedText(m.text)}
+                {renderFormattedText(m.text, m.role === 'user')}
               </div>
             </div>
           ))}

@@ -225,6 +225,56 @@ describe('AI endpoint security', () => {
       expect(out.status).toBe(403);
       expect((out.body as { code: string }).code).toBe('PERMISSION_DENIED');
     });
+
+    it('passes enriched semester, savings goals, upcoming reminders, and debt context to Gemini chat', async () => {
+      fakeGenerate.mockResolvedValueOnce({
+        text: 'Based on your active semester Sem 1, you have RM 1,200 remaining.',
+      });
+      const handler = makeHandler();
+      const { res, out } = makeRes();
+      await handler(
+        makeReq({
+          body: {
+            message: 'How is my semester budget looking?',
+            lang: 'en',
+            context: {
+              remainingThisMonth: 450,
+              weeklyBudgetTarget: 140,
+              budgetAlertThresholdPct: 75,
+              activeSemester: {
+                name: 'Sem 1 2026/2027',
+                budgetAmount: 2400,
+                totalSpent: 1200,
+                remainingBudget: 1200,
+                daysLeft: 60,
+              },
+              savingsGoals: [
+                { title: 'Laptop SSD', currentAmount: 150, targetAmount: 300 },
+              ],
+              upcomingReminders: [
+                { title: 'Hostel fee', amount: 350, dueDateKey: '2026-10-25', daysUntil: 10 },
+              ],
+              debtSummary: {
+                totalOwedRemaining: 40,
+                totalLentRemaining: 25,
+                activeOwedCount: 1,
+                activeLentCount: 1,
+                overdueCount: 0,
+              },
+            },
+          },
+        }),
+        res,
+      );
+      expect(out.status).toBe(200);
+      expect(fakeGenerate).toHaveBeenCalledTimes(1);
+      const calls = fakeGenerate.mock.calls as unknown[][];
+      const callArg = calls[0]?.[0] as { contents: string } | undefined;
+      expect(callArg?.contents).toContain('Sem 1 2026/2027');
+      expect(callArg?.contents).toContain('Laptop SSD');
+      expect(callArg?.contents).toContain('Hostel fee');
+      expect(callArg?.contents).toContain('totalOwedRemaining');
+    });
   });
 });
 

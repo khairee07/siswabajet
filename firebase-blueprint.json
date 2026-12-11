@@ -72,6 +72,20 @@
         "seeded": {
           "type": "boolean"
         },
+        "weeklyBudgetTarget": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "budgetAlertThresholdPct": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 99
+        },
+        "activeSemesterId": {
+          "type": "string",
+          "maxLength": 128
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -237,6 +251,10 @@
         "groupTag": {
           "type": "string",
           "maxLength": 60
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
         },
         "recurringId": {
           "type": "string",
@@ -874,6 +892,541 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "DebtRecord": {
+      "title": "DebtRecord",
+      "description": "Personal debt (owed by student) or lending receivable (lent by student) with denormalized balance summary.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["owed", "lent"]
+        },
+        "counterpartyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "counterpartyPhone": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["MYR"]
+        },
+        "principalAmount": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1000000
+        },
+        "feeAmount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 500000
+        },
+        "adjustmentAmount": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 500000
+        },
+        "totalAmount": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1500000
+        },
+        "paidAmount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1500000
+        },
+        "remainingAmount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1500000
+        },
+        "paymentCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "lastPaymentAmount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1500000
+        },
+        "lastPaymentDateKey": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "lastPaymentAtMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "dueDateKey": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "createdDateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "monthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "partially_paid", "settled", "cancelled"]
+        },
+        "linkedGroupId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "linkedSettlementId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "settledAtMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "updatedAtMs": {
+          "type": "number",
+          "minimum": 1
+        },
+        "archived": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "direction",
+        "counterpartyName",
+        "counterpartyPhone",
+        "title",
+        "notes",
+        "currency",
+        "principalAmount",
+        "feeAmount",
+        "totalAmount",
+        "paidAmount",
+        "remainingAmount",
+        "paymentCount",
+        "lastPaymentAmount",
+        "lastPaymentDateKey",
+        "lastPaymentAtMs",
+        "dueDateKey",
+        "createdDateKey",
+        "monthKey",
+        "status",
+        "linkedGroupId",
+        "linkedSettlementId",
+        "settledAtMs",
+        "updatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DebtPayment": {
+      "title": "DebtPayment",
+      "description": "Immutable payment ledger entry (supports atomic voiding) under a parent DebtRecord.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "debtId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "amount": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1500000
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Cash", "DuitNow", "TNG eWallet", "Card", "Bank"]
+        },
+        "paidDateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "paidAtMs": {
+          "type": "number",
+          "minimum": 1
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "referenceCode": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["posted", "voided"]
+        },
+        "voidReason": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "balanceBefore": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1500000
+        },
+        "balanceAfter": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1500000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "debtId",
+        "amount",
+        "paymentMethod",
+        "paidDateKey",
+        "paidAtMs",
+        "note",
+        "referenceCode",
+        "status",
+        "voidReason",
+        "balanceBefore",
+        "balanceAfter",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DebtAdjustment": {
+      "title": "DebtAdjustment",
+      "description": "Immutable financial adjustment entry (fee, interest, discount, or waiver) tracked separately from principal.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "debtId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["fee", "interest", "discount", "waiver"]
+        },
+        "signedAmount": {
+          "type": "number",
+          "minimum": -1000000,
+          "maximum": 500000
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "effectiveDateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "createdAtMs": {
+          "type": "number",
+          "minimum": 1
+        },
+        "totalBefore": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1500000
+        },
+        "totalAfter": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1500000
+        },
+        "balanceBefore": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1500000
+        },
+        "balanceAfter": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1500000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "debtId",
+        "kind",
+        "signedAmount",
+        "note",
+        "effectiveDateKey",
+        "createdAtMs",
+        "totalBefore",
+        "totalAfter",
+        "balanceBefore",
+        "balanceAfter",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DebtInstallment": {
+      "title": "DebtInstallment",
+      "description": "Scheduled installment term belonging to a parent DebtRecord.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "debtId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 36
+        },
+        "dueDateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "amount": {
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1500000
+        },
+        "paidAmount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1500000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "partial", "paid"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "updatedAtMs": {
+          "type": "number",
+          "minimum": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "debtId",
+        "sequence",
+        "dueDateKey",
+        "amount",
+        "paidAmount",
+        "status",
+        "note",
+        "updatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SemesterPlan": {
+      "title": "SemesterPlan",
+      "description": "Opt-in academic semester budgeting window with total semester cap and date bounds.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "startDateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "endDateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "budgetAmount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 500000
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAtMs": {
+          "type": "number",
+          "minimum": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "startDateKey",
+        "endDateKey",
+        "budgetAmount",
+        "notes",
+        "isActive",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AcademicReminder": {
+      "title": "AcademicReminder",
+      "description": "Academic fee, hostel, or campus bill reminder with due date and completion status.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "enum": ["tuition", "hostel", "registration", "bill", "book", "other"]
+        },
+        "amount": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 500000
+        },
+        "dueDateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "completed"]
+        },
+        "linkedDebtId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAtMs": {
+          "type": "number",
+          "minimum": 1
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "category",
+        "amount",
+        "dueDateKey",
+        "notes",
+        "status",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -909,6 +1462,14 @@
       "schema": { "$ref": "#/entities/SavingsGoal" },
       "description": "Student savings goals with progress and target date."
     },
+    "/users/{userId}/semesters/{semesterId}": {
+      "schema": { "$ref": "#/entities/SemesterPlan" },
+      "description": "Opt-in academic semester budget windows and totals."
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/AcademicReminder" },
+      "description": "Academic fee, hostel, and campus bill reminders."
+    },
     "/users/{userId}/groups/{groupId}": {
       "schema": { "$ref": "#/entities/SplitGroup" },
       "description": "Student's split-bill groups."
@@ -928,6 +1489,22 @@
     "/users/{userId}/aiInsights/{insightId}": {
       "schema": { "$ref": "#/entities/AiInsightTip" },
       "description": "Personalized AI campus insight cards."
+    },
+    "/users/{userId}/debts/{debtId}": {
+      "schema": { "$ref": "#/entities/DebtRecord" },
+      "description": "Personal debts owed and receivables lent with denormalized balance summary."
+    },
+    "/users/{userId}/debts/{debtId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/DebtPayment" },
+      "description": "Paginated, append-only payment history ledger for a debt record."
+    },
+    "/users/{userId}/debts/{debtId}/adjustments/{adjustmentId}": {
+      "schema": { "$ref": "#/entities/DebtAdjustment" },
+      "description": "Immutable ledger of fees, interest, discounts, and waivers tracked separately from principal."
+    },
+    "/users/{userId}/debts/{debtId}/installments/{installmentId}": {
+      "schema": { "$ref": "#/entities/DebtInstallment" },
+      "description": "Scheduled repayment/collection installments for a debt record."
     }
   }
 }

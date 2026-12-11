@@ -18,6 +18,7 @@ import {
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import { deleteAllUserDebts } from './debt';
 import {
   addDaysToDateKey,
   computeNextMonthlyDateKey,
@@ -31,6 +32,8 @@ import {
   normalizePaymentMethod,
 } from './store';
 import type {
+  AcademicReminder,
+  AcademicReminderCategory,
   AiInsightTip,
   BudgetCycleMode,
   CategoryBudget,
@@ -46,6 +49,7 @@ import type {
   RecurringTransaction,
   ReminderPreferences,
   SavingsGoal,
+  SemesterPlan,
   SplitGroup,
   ThemeMode,
   UserProfile,
@@ -186,6 +190,7 @@ export async function bootstrapUserFirestore(
       dailySafeToSpendEnabled: true,
       onboardingCompleted: false,
       reminderPrefs: DEFAULT_REMINDER_PREFS,
+      budgetAlertThresholdPct: 80,
       savingsGoal: 0,
       savedThisMonth: 0,
       seeded: false,
@@ -236,6 +241,8 @@ export interface FirestoreSyncCallbacks {
   onCommitments: (commitments: FixedCommitment[]) => void;
   onRecurring: (items: RecurringTransaction[]) => void;
   onSavingsGoals: (goals: SavingsGoal[]) => void;
+  onSemesters: (semesters: SemesterPlan[]) => void;
+  onReminders: (reminders: AcademicReminder[]) => void;
   onGroupsAndBills: (groups: SplitGroup[], bills: GroupBill[]) => void;
   onSettlements: (settlements: GroupSettlement[]) => void;
   onAiInsights: (tips: AiInsightTip[]) => void;
@@ -289,6 +296,16 @@ export function subscribeUserBudgetData(
           savingsGoal: Number(d.savingsGoal ?? 0),
           savedThisMonth: Number(d.savedThisMonth ?? 0),
           avatarUrl: d.avatarUrl ? String(d.avatarUrl) : undefined,
+          weeklyBudgetTarget:
+            typeof d.weeklyBudgetTarget === 'number' && Number.isFinite(d.weeklyBudgetTarget)
+              ? Number(d.weeklyBudgetTarget)
+              : undefined,
+          budgetAlertThresholdPct:
+            typeof d.budgetAlertThresholdPct === 'number' &&
+            Number.isFinite(d.budgetAlertThresholdPct)
+              ? Math.max(50, Math.min(99, Math.round(d.budgetAlertThresholdPct)))
+              : 80,
+          activeSemesterId: d.activeSemesterId ? String(d.activeSemesterId) : undefined,
         });
       },
       (err) => safeError(err, OperationType.GET, userPath),
@@ -364,6 +381,7 @@ export function subscribeUserBudgetData(
               isToday: dateKey === todayKey,
               isOneOff: Boolean(d.isOneOff),
               groupTag: d.groupTag ? String(d.groupTag) : undefined,
+              notes: d.notes ? String(d.notes) : undefined,
               recurringId: d.recurringId ? String(d.recurringId) : undefined,
               createdAt: createdAtMs,
             };
@@ -483,6 +501,72 @@ export function subscribeUserBudgetData(
         callbacks.onSavingsGoals(list);
       },
       (err) => safeError(err, OperationType.LIST, goalsPath),
+    ),
+  );
+
+  // 8b. Semesters
+  const semestersPath = `users/${uid}/semesters`;
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, semestersPath), where('ownerId', '==', uid), limit(30)),
+      (snap) => {
+        const list: SemesterPlan[] = snap.docs
+          .map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              id: docSnap.id,
+              name: String(d.name ?? ''),
+              startDateKey: String(d.startDateKey ?? ''),
+              endDateKey: String(d.endDateKey ?? ''),
+              budgetAmount: Number(d.budgetAmount ?? 0),
+              notes: String(d.notes ?? ''),
+              isActive: Boolean(d.isActive),
+              createdAtMs: Number(d.createdAtMs ?? Date.now()),
+            };
+          })
+          .sort((a, b) => b.startDateKey.localeCompare(a.startDateKey));
+        callbacks.onSemesters(list);
+      },
+      (err) => safeError(err, OperationType.LIST, semestersPath),
+    ),
+  );
+
+  // 8c. Academic & Bill Reminders
+  const remindersPath = `users/${uid}/reminders`;
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, remindersPath), where('ownerId', '==', uid), limit(100)),
+      (snap) => {
+        const validCats: AcademicReminderCategory[] = [
+          'tuition',
+          'hostel',
+          'registration',
+          'bill',
+          'book',
+          'other',
+        ];
+        const list: AcademicReminder[] = snap.docs
+          .map((docSnap) => {
+            const d = docSnap.data();
+            const rawCat = String(d.category ?? 'other') as AcademicReminderCategory;
+            return {
+              id: docSnap.id,
+              title: String(d.title ?? ''),
+              category: validCats.includes(rawCat) ? rawCat : 'other',
+              amount: Number(d.amount ?? 0),
+              dueDateKey: String(d.dueDateKey ?? getMalaysiaDateParts().dateKey),
+              notes: String(d.notes ?? ''),
+              status: (d.status === 'completed' ? 'completed' : 'pending') as
+                | 'pending'
+                | 'completed',
+              linkedDebtId: d.linkedDebtId ? String(d.linkedDebtId) : undefined,
+              createdAtMs: Number(d.createdAtMs ?? Date.now()),
+            };
+          })
+          .sort((a, b) => a.dueDateKey.localeCompare(b.dueDateKey));
+        callbacks.onReminders(list);
+      },
+      (err) => safeError(err, OperationType.LIST, remindersPath),
     ),
   );
 
@@ -725,6 +809,7 @@ export async function fsAddExpense(uid: string, expense: Expense): Promise<void>
       isToday: Boolean(expense.isToday),
       isOneOff: Boolean(expense.isOneOff),
       groupTag: clampStrAllowEmpty(expense.groupTag ?? '', 60),
+      notes: clampStrAllowEmpty(expense.notes ?? '', 300),
       recurringId: clampStrAllowEmpty(expense.recurringId ?? '', 128),
       createdAtMs: expense.createdAt,
       createdAt: serverTimestamp(),
@@ -750,6 +835,7 @@ export async function fsUpdateExpense(uid: string, expense: Expense): Promise<vo
       isToday: Boolean(expense.isToday),
       isOneOff: Boolean(expense.isOneOff),
       groupTag: clampStrAllowEmpty(expense.groupTag ?? '', 60),
+      notes: clampStrAllowEmpty(expense.notes ?? '', 300),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -1069,6 +1155,147 @@ export async function fsDeleteSavingsGoal(uid: string, goalId: string): Promise<
   }
 }
 
+// ---------------- Semesters & Academic Reminders ----------------
+
+export async function fsSaveSemester(
+  uid: string,
+  semester: SemesterPlan,
+  isNew: boolean,
+): Promise<void> {
+  const path = `users/${uid}/semesters/${semester.id}`;
+  try {
+    const ref = doc(db, 'users', uid, 'semesters', semester.id);
+    if (isNew) {
+      await setDoc(ref, {
+        ownerId: uid,
+        name: clampStr(semester.name, 80, 'Semester'),
+        startDateKey: semester.startDateKey,
+        endDateKey:
+          semester.endDateKey >= semester.startDateKey
+            ? semester.endDateKey
+            : semester.startDateKey,
+        budgetAmount: clampNum(semester.budgetAmount, 0, 500000),
+        notes: clampStrAllowEmpty(semester.notes, 300),
+        isActive: Boolean(semester.isActive),
+        createdAtMs: Math.max(1, semester.createdAtMs || Date.now()),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        name: clampStr(semester.name, 80, 'Semester'),
+        startDateKey: semester.startDateKey,
+        endDateKey:
+          semester.endDateKey >= semester.startDateKey
+            ? semester.endDateKey
+            : semester.startDateKey,
+        budgetAmount: clampNum(semester.budgetAmount, 0, 500000),
+        notes: clampStrAllowEmpty(semester.notes, 300),
+        isActive: Boolean(semester.isActive),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
+  }
+}
+
+export async function fsSetActiveSemester(
+  uid: string,
+  semesterId: string,
+  allSemesters: SemesterPlan[],
+): Promise<void> {
+  const path = `users/${uid}/semesters`;
+  try {
+    const batch = writeBatch(db);
+    allSemesters.forEach((sem) => {
+      const shouldBeActive = sem.id === semesterId;
+      if (sem.isActive !== shouldBeActive) {
+        batch.update(doc(db, 'users', uid, 'semesters', sem.id), {
+          isActive: shouldBeActive,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+    batch.update(doc(db, 'users', uid), {
+      activeSemesterId: semesterId,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function fsDeleteSemester(
+  uid: string,
+  semesterId: string,
+  wasActive: boolean,
+): Promise<void> {
+  const path = `users/${uid}/semesters/${semesterId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'users', uid, 'semesters', semesterId));
+    if (wasActive) {
+      batch.update(doc(db, 'users', uid), {
+        activeSemesterId: '',
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function fsSaveAcademicReminder(
+  uid: string,
+  reminder: AcademicReminder,
+  isNew: boolean,
+): Promise<void> {
+  const path = `users/${uid}/reminders/${reminder.id}`;
+  try {
+    const ref = doc(db, 'users', uid, 'reminders', reminder.id);
+    if (isNew) {
+      await setDoc(ref, {
+        ownerId: uid,
+        title: clampStr(reminder.title, 100, 'Academic Reminder'),
+        category: reminder.category,
+        amount: clampNum(reminder.amount, 0, 500000),
+        dueDateKey: reminder.dueDateKey,
+        notes: clampStrAllowEmpty(reminder.notes, 300),
+        status: reminder.status,
+        linkedDebtId: clampStrAllowEmpty(reminder.linkedDebtId ?? '', 128),
+        createdAtMs: Math.max(1, reminder.createdAtMs || Date.now()),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        title: clampStr(reminder.title, 100, 'Academic Reminder'),
+        category: reminder.category,
+        amount: clampNum(reminder.amount, 0, 500000),
+        dueDateKey: reminder.dueDateKey,
+        notes: clampStrAllowEmpty(reminder.notes, 300),
+        status: reminder.status,
+        linkedDebtId: clampStrAllowEmpty(reminder.linkedDebtId ?? '', 128),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
+  }
+}
+
+export async function fsDeleteAcademicReminder(uid: string, reminderId: string): Promise<void> {
+  const path = `users/${uid}/reminders/${reminderId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'reminders', reminderId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 // ---------------- Split-Bill Groups, Members, Bills & Settlements ----------------
 
 export async function fsCreateGroup(uid: string, group: SplitGroup): Promise<void> {
@@ -1368,6 +1595,8 @@ export async function fsDeleteAllAccountData(uid: string): Promise<void> {
       'commitments',
       'recurring',
       'savingsGoals',
+      'semesters',
+      'reminders',
       'settlements',
       'aiInsights',
     ];
@@ -1391,6 +1620,7 @@ export async function fsDeleteAllAccountData(uid: string): Promise<void> {
     refs.push(doc(db, 'users', uid));
 
     await deleteRefsInBatches(refs);
+    await deleteAllUserDebts(uid);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, userPath);
   }

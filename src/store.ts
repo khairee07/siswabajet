@@ -1,6 +1,9 @@
 import { translateCategory } from './i18n';
 import { buildXlsxBytesFromTable } from './xlsxExport';
+import type { DebtRecord } from './debt/types';
 import type {
+  AcademicReminder,
+  AcademicReminderCategory,
   AppAlert,
   AppState,
   BudgetCycleMode,
@@ -11,6 +14,7 @@ import type {
   NavTab,
   PaymentMethod,
   ReminderPreferences,
+  SemesterPlan,
 } from './types';
 
 export const STORAGE_KEY = 'siswabajet_prefs_v3';
@@ -106,6 +110,58 @@ export const DEFAULT_CATEGORIES: CategoryBudget[] = [
   },
 ];
 
+export interface StudentCategoryPreset {
+  id: string;
+  name: string;
+  nameBm: string;
+  icon: string;
+  color: string;
+  suggestedBudget: number;
+}
+
+export const STUDENT_CATEGORY_PRESETS: StudentCategoryPreset[] = [
+  {
+    id: 'preset-books',
+    name: 'Books & Stationery',
+    nameBm: 'Buku & Alat Tulis',
+    icon: 'book-open',
+    color: '#2563eb',
+    suggestedBudget: 100,
+  },
+  {
+    id: 'preset-printing',
+    name: 'Printing & Photostat',
+    nameBm: 'Cetakan & Fotostat',
+    icon: 'file-text',
+    color: '#0284c7',
+    suggestedBudget: 40,
+  },
+  {
+    id: 'preset-groceries',
+    name: 'Groceries',
+    nameBm: 'Barang Dapur',
+    icon: 'shopping-bag',
+    color: '#059669',
+    suggestedBudget: 200,
+  },
+  {
+    id: 'preset-phone',
+    name: 'Phone & Internet',
+    nameBm: 'Telefon & Internet',
+    icon: 'wifi',
+    color: '#7c3aed',
+    suggestedBudget: 60,
+  },
+  {
+    id: 'preset-laundry',
+    name: 'Hostel & Laundry',
+    nameBm: 'Kolej & Dobi',
+    icon: 'home',
+    color: '#008378',
+    suggestedBudget: 80,
+  },
+];
+
 export const PAYMENT_METHODS: PaymentMethod[] = ['Cash', 'DuitNow', 'TNG eWallet', 'Card', 'Bank'];
 
 export const EMPTY_STATE: AppState = {
@@ -127,6 +183,7 @@ export const EMPTY_STATE: AppState = {
     theme: 'light',
     reminderPrefs: { ...DEFAULT_REMINDER_PREFS },
     isGuest: false,
+    budgetAlertThresholdPct: 80,
   },
   categories: DEFAULT_CATEGORIES,
   expenses: [],
@@ -134,6 +191,8 @@ export const EMPTY_STATE: AppState = {
   commitments: [],
   recurringItems: [],
   savingsGoals: [],
+  semesters: [],
+  academicReminders: [],
   savingsGoal: 0,
   savedThisMonth: 0,
   groups: [],
@@ -668,6 +727,8 @@ export interface MonthlyBudgetMetrics {
   daysRemainingAfterToday: number;
   monthProgressPct: number;
   baseAllowance: number;
+  recurringIncomeSum: number;
+  oneOffIncomeThisMonth: number;
   monthIncomeEntries: number;
   carryOverAmount: number;
   totalIncome: number;
@@ -921,6 +982,8 @@ export function computeMetrics(
     daysRemainingAfterToday,
     monthProgressPct,
     baseAllowance,
+    recurringIncomeSum,
+    oneOffIncomeThisMonth,
     monthIncomeEntries,
     carryOverAmount,
     totalIncome,
@@ -936,6 +999,98 @@ export function computeMetrics(
     totalOwed,
     activeSettlementsCount,
     monthExpenses,
+  };
+}
+
+export interface YearlyReportMetrics {
+  year: number;
+  activeMonthsCount: number;
+  income: number;
+  recurringIncome: number;
+  oneOffIncome: number;
+  commitments: number;
+  spent: number;
+  netCashFlow: number;
+  expenses: Expense[];
+  categoryTotals: Record<string, number>;
+}
+
+/**
+ * Aggregates a calendar year (or payday-cycle year) across its 12 periods using
+ * the same per-period rules as `computeMetrics`:
+ * - Empty past periods and unstarted future periods do not invent recurring income or commitments.
+ * - Carry-over is excluded so unspent money rolling forward isn't double-counted as new yearly income.
+ */
+export function computeYearlyReportMetrics(
+  state: AppState,
+  year: number,
+  now: Date = new Date(),
+): YearlyReportMetrics {
+  const noCarryState: AppState = state.user.carryOverEnabled
+    ? { ...state, user: { ...state.user, carryOverEnabled: false } }
+    : state;
+
+  let income = 0;
+  let recurringIncome = 0;
+  let oneOffIncome = 0;
+  let commitments = 0;
+  let activeMonthsCount = 0;
+  const seenExpenseIds = new Set<string>();
+  const expenses: Expense[] = [];
+
+  for (let m = 1; m <= 12; m += 1) {
+    const mKey = `${year}-${String(m).padStart(2, '0')}`;
+    const mMetrics = computeMetrics(noCarryState, mKey, now);
+    const periodNewIncome = mMetrics.baseAllowance + mMetrics.monthIncomeEntries;
+    income += periodNewIncome;
+    recurringIncome += mMetrics.baseAllowance + mMetrics.recurringIncomeSum;
+    oneOffIncome += mMetrics.oneOffIncomeThisMonth;
+    commitments += mMetrics.totalCommitments;
+
+    if (
+      mMetrics.hasPeriodRecords ||
+      periodNewIncome > 0 ||
+      mMetrics.totalCommitments > 0 ||
+      mMetrics.totalSpent > 0
+    ) {
+      activeMonthsCount += 1;
+    }
+
+    for (const exp of mMetrics.monthExpenses) {
+      if (!seenExpenseIds.has(exp.id)) {
+        seenExpenseIds.add(exp.id);
+        expenses.push(exp);
+      }
+    }
+  }
+
+  const spent = roundMoney(expenses.reduce((acc, e) => acc + e.amount, 0));
+  const roundedIncome = roundMoney(income);
+  const roundedRecurring = roundMoney(recurringIncome);
+  const roundedOneOff = roundMoney(oneOffIncome);
+  const roundedCommitments = roundMoney(commitments);
+  const netCashFlow = roundMoney(roundedIncome - roundedCommitments - spent);
+
+  const categoryTotals: Record<string, number> = {};
+  for (const cat of state.categories) {
+    categoryTotals[cat.name] = 0;
+  }
+  for (const exp of expenses) {
+    const norm = normalizeCategoryName(exp.category);
+    categoryTotals[norm] = roundMoney((categoryTotals[norm] ?? 0) + exp.amount);
+  }
+
+  return {
+    year,
+    activeMonthsCount,
+    income: roundedIncome,
+    recurringIncome: roundedRecurring,
+    oneOffIncome: roundedOneOff,
+    commitments: roundedCommitments,
+    spent,
+    netCashFlow,
+    expenses,
+    categoryTotals,
   };
 }
 
@@ -1209,6 +1364,7 @@ export function computeAppAlerts(
   metrics: MonthlyBudgetMetrics,
   lang: Language,
   now: Date = new Date(),
+  debts: ReadonlyArray<DebtRecord> = [],
 ): AppAlert[] {
   const alerts: AppAlert[] = [];
   const prefs = state.user.reminderPrefs ?? DEFAULT_REMINDER_PREFS;
@@ -1218,21 +1374,26 @@ export function computeAppAlerts(
 
   const budgetLimitsEnabled = state.user.budgetLimitsEnabled !== false;
   const dailySafeToSpendEnabled = state.user.dailySafeToSpendEnabled !== false;
+  const rawThreshold = state.user.budgetAlertThresholdPct;
+  const thresholdPct =
+    typeof rawThreshold === 'number' && Number.isFinite(rawThreshold)
+      ? Math.max(50, Math.min(99, Math.round(rawThreshold)))
+      : 80;
 
   if (budgetLimitsEnabled && prefs.budget80 && metrics.netFreeToSpend > 0) {
     const pct = (metrics.totalSpent / metrics.netFreeToSpend) * 100;
-    if (pct >= 80) {
+    if (pct >= thresholdPct) {
       alerts.push({
         id: 'alert-budget-80',
         tone: pct >= 100 ? 'danger' : 'warning',
         title:
           lang === 'bm'
             ? isPaydayMode
-              ? `${Math.min(999, Math.round(pct))}% bajet kitaran gaji telah digunakan`
-              : `${Math.min(999, Math.round(pct))}% bajet bulanan telah digunakan`
+              ? `${Math.min(999, Math.round(pct))}% bajet kitaran gaji telah digunakan (had ${thresholdPct}%)`
+              : `${Math.min(999, Math.round(pct))}% bajet bulanan telah digunakan (had ${thresholdPct}%)`
             : isPaydayMode
-              ? `${Math.min(999, Math.round(pct))}% of cycle budget used`
-              : `${Math.min(999, Math.round(pct))}% of monthly budget used`,
+              ? `${Math.min(999, Math.round(pct))}% of cycle budget used (${thresholdPct}% alert)`
+              : `${Math.min(999, Math.round(pct))}% of monthly budget used (${thresholdPct}% alert)`,
         message:
           lang === 'bm'
             ? `Anda telah membelanjakan ${formatRM(metrics.totalSpent)} daripada ${formatRM(metrics.netFreeToSpend)}.`
@@ -1320,7 +1481,458 @@ export function computeAppAlerts(
     }
   }
 
+  if (debts.length > 0) {
+    let overdueCount = 0;
+    let overdueSum = 0;
+    let dueSoonCount = 0;
+    let dueSoonSum = 0;
+
+    for (const d of debts) {
+      if (d.status === 'settled' || d.status === 'cancelled') continue;
+      const rem = Number.isFinite(d.remainingAmount) ? Math.max(0, d.remainingAmount) : 0;
+      if (rem <= 0) continue;
+      const dueKey = (d.dueDateKey || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dueKey)) continue;
+      const diff = diffDateKeys(today.dateKey, dueKey);
+      if (diff < 0) {
+        overdueCount += 1;
+        overdueSum = roundMoney(overdueSum + rem);
+      } else if (diff <= 3) {
+        dueSoonCount += 1;
+        dueSoonSum = roundMoney(dueSoonSum + rem);
+      }
+    }
+
+    if (overdueCount > 0) {
+      alerts.push({
+        id: 'alert-debt-overdue',
+        tone: 'danger',
+        title:
+          lang === 'bm'
+            ? `${overdueCount} rekod hutang lewat tarikh akhir`
+            : `${overdueCount} overdue debt ${overdueCount === 1 ? 'record' : 'records'}`,
+        message:
+          lang === 'bm'
+            ? `Jumlah baki tertunggak yang lewat ialah ${formatRM(overdueSum)}.`
+            : `Total overdue outstanding balance is ${formatRM(overdueSum)}.`,
+        actionTab: 'debts',
+      });
+    }
+
+    if (dueSoonCount > 0) {
+      alerts.push({
+        id: 'alert-debt-due-soon',
+        tone: 'warning',
+        title:
+          lang === 'bm'
+            ? `${dueSoonCount} hutang akan tamat dalam 3 hari`
+            : `${dueSoonCount} debt ${dueSoonCount === 1 ? 'record' : 'records'} due soon`,
+        message:
+          lang === 'bm'
+            ? `Baki yang perlu disemak segera berjumlah ${formatRM(dueSoonSum)}.`
+            : `Outstanding amount due within 3 days: ${formatRM(dueSoonSum)}.`,
+        actionTab: 'debts',
+      });
+    }
+  }
+
+  if (state.academicReminders.length > 0) {
+    let overdueRemCount = 0;
+    let overdueRemSum = 0;
+    let soonRemCount = 0;
+    let soonRemSum = 0;
+
+    for (const r of state.academicReminders) {
+      if (r.status === 'completed') continue;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(r.dueDateKey)) continue;
+      const diff = diffDateKeys(today.dateKey, r.dueDateKey);
+      const amt = Number.isFinite(r.amount) ? Math.max(0, r.amount) : 0;
+      if (diff < 0) {
+        overdueRemCount += 1;
+        overdueRemSum = roundMoney(overdueRemSum + amt);
+      } else if (diff <= 5) {
+        soonRemCount += 1;
+        soonRemSum = roundMoney(soonRemSum + amt);
+      }
+    }
+
+    if (overdueRemCount > 0) {
+      alerts.push({
+        id: 'alert-academic-overdue',
+        tone: 'danger',
+        title:
+          lang === 'bm'
+            ? `${overdueRemCount} peringatan yuran/bil akademik lewat`
+            : `${overdueRemCount} overdue academic / bill ${overdueRemCount === 1 ? 'reminder' : 'reminders'}`,
+        message:
+          overdueRemSum > 0
+            ? lang === 'bm'
+              ? `Jumlah tertunggak: ${formatRM(overdueRemSum)}.`
+              : `Total due: ${formatRM(overdueRemSum)}.`
+            : lang === 'bm'
+              ? 'Semak senarai peringatan anda dalam Tetapan.'
+              : 'Review your due reminders in Settings.',
+        actionTab: 'profile',
+      });
+    }
+
+    if (soonRemCount > 0) {
+      alerts.push({
+        id: 'alert-academic-soon',
+        tone: 'warning',
+        title:
+          lang === 'bm'
+            ? `${soonRemCount} bayaran akademik perlu dibayar tidak lama lagi`
+            : `${soonRemCount} academic / bill ${soonRemCount === 1 ? 'payment' : 'payments'} due soon`,
+        message:
+          soonRemSum > 0
+            ? lang === 'bm'
+              ? `Jumlah anggaran dalam 5 hari: ${formatRM(soonRemSum)}.`
+              : `Due within 5 days: ${formatRM(soonRemSum)}.`
+            : lang === 'bm'
+              ? 'Tarikh akhir dalam masa 5 hari.'
+              : 'Due within the next 5 days.',
+        actionTab: 'profile',
+      });
+    }
+  }
+
   return alerts;
+}
+
+// ---------------- Safe Inline Calculator & Semester / Upcoming Payment Aggregators ----------------
+
+export function evaluateSimpleCalculatorInput(expr: string): {
+  value: number | null;
+  error?: string;
+} {
+  const cleaned = expr.replace(/,/g, '').replace(/\s+/g, '').replace(/×/g, '*').replace(/÷/g, '/');
+  if (!cleaned) return { value: null };
+  if (!/^[0-9.+\-*/]+$/.test(cleaned)) {
+    return { value: null, error: 'invalid_characters' };
+  }
+
+  const tokens: Array<number | '+' | '-' | '*' | '/'> = [];
+  let i = 0;
+  while (i < cleaned.length) {
+    const ch = cleaned[i];
+    const expectsUnary = i === 0 || typeof tokens[tokens.length - 1] !== 'number';
+    if (expectsUnary && (ch === '+' || ch === '-')) {
+      const start = i;
+      i += 1;
+      if (i >= cleaned.length || !/[0-9.]/.test(cleaned[i])) {
+        return { value: null, error: 'invalid_expression' };
+      }
+      while (i < cleaned.length && /[0-9.]/.test(cleaned[i])) i += 1;
+      const num = Number(cleaned.slice(start, i));
+      if (!Number.isFinite(num)) return { value: null, error: 'invalid_number' };
+      tokens.push(num);
+    } else if (/[0-9.]/.test(ch)) {
+      const start = i;
+      let dotCount = 0;
+      while (i < cleaned.length && /[0-9.]/.test(cleaned[i])) {
+        if (cleaned[i] === '.') dotCount += 1;
+        if (dotCount > 1) return { value: null, error: 'invalid_number' };
+        i += 1;
+      }
+      const numStr = cleaned.slice(start, i);
+      if (numStr === '.') return { value: null, error: 'invalid_number' };
+      const num = Number(numStr);
+      if (!Number.isFinite(num)) return { value: null, error: 'invalid_number' };
+      tokens.push(num);
+    } else if (ch === '+' || ch === '-' || ch === '*' || ch === '/') {
+      if (tokens.length === 0 || typeof tokens[tokens.length - 1] !== 'number') {
+        return { value: null, error: 'invalid_expression' };
+      }
+      tokens.push(ch);
+      i += 1;
+    } else {
+      return { value: null, error: 'invalid_expression' };
+    }
+  }
+
+  if (tokens.length === 0 || typeof tokens[tokens.length - 1] !== 'number') {
+    return { value: null, error: 'incomplete_expression' };
+  }
+
+  // Pass 1: * and /
+  const pass1: Array<number | '+' | '-'> = [tokens[0] as number];
+  for (let idx = 1; idx < tokens.length; idx += 2) {
+    const op = tokens[idx];
+    const rhs = tokens[idx + 1] as number;
+    if (op === '*' || op === '/') {
+      const lhs = pass1.pop() as number;
+      if (op === '/' && Math.abs(rhs) < 1e-9) {
+        return { value: null, error: 'division_by_zero' };
+      }
+      const res = op === '*' ? lhs * rhs : lhs / rhs;
+      if (!Number.isFinite(res)) return { value: null, error: 'overflow' };
+      pass1.push(res);
+    } else {
+      pass1.push(op as '+' | '-');
+      pass1.push(rhs);
+    }
+  }
+
+  // Pass 2: + and -
+  let total = pass1[0] as number;
+  for (let idx = 1; idx < pass1.length; idx += 2) {
+    const op = pass1[idx];
+    const rhs = pass1[idx + 1] as number;
+    total = op === '+' ? total + rhs : total - rhs;
+  }
+
+  if (!Number.isFinite(total)) return { value: null, error: 'overflow' };
+  const rounded = roundMoney(total);
+  if (rounded <= 0 || rounded > 100000) {
+    return { value: null, error: 'out_of_range' };
+  }
+  return { value: rounded };
+}
+
+export interface SemesterMetrics {
+  semester: SemesterPlan;
+  monthsCovered: number;
+  totalDays: number;
+  daysElapsed: number;
+  daysLeft: number;
+  progressPct: number;
+  totalIncome: number;
+  totalSpent: number;
+  totalCommitments: number;
+  netCashFlow: number;
+  budgetAmount: number;
+  remainingBudget: number;
+  budgetUsedPct: number;
+  expenseCount: number;
+  pendingRemindersCount: number;
+  overdueRemindersCount: number;
+  pendingRemindersTotal: number;
+  activeDebtOwed: number;
+  activeDebtLent: number;
+}
+
+function countMonthsInclusive(startKey: string, endKey: string): number {
+  const startMonth = startKey.slice(0, 7);
+  const endMonth = endKey.slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(startMonth) || !/^\d{4}-\d{2}$/.test(endMonth) || endMonth < startMonth) {
+    return 1;
+  }
+  const s = parseMonthKey(startMonth);
+  const e = parseMonthKey(endMonth);
+  return Math.max(1, (e.year - s.year) * 12 + (e.month - s.month) + 1);
+}
+
+export function computeSemesterMetrics(
+  state: AppState,
+  semester: SemesterPlan,
+  now: Date = new Date(),
+  debts: ReadonlyArray<DebtRecord> = [],
+): SemesterMetrics {
+  const todayKey = getMalaysiaDateParts(now).dateKey;
+  const startKey = semester.startDateKey;
+  const endKey = semester.endDateKey >= startKey ? semester.endDateKey : startKey;
+
+  const totalDays = Math.max(1, diffDateKeys(startKey, endKey) + 1);
+  const daysElapsed =
+    todayKey < startKey
+      ? 0
+      : todayKey > endKey
+        ? totalDays
+        : Math.max(1, Math.min(totalDays, diffDateKeys(startKey, todayKey) + 1));
+  const daysLeft =
+    todayKey > endKey
+      ? 0
+      : todayKey < startKey
+        ? totalDays
+        : Math.max(0, diffDateKeys(todayKey, endKey));
+  const progressPct = Math.max(0, Math.min(100, Math.round((daysElapsed / totalDays) * 100)));
+
+  const monthsCovered = countMonthsInclusive(startKey, endKey);
+
+  const recurringIncomePerMonth = state.incomeSources
+    .filter((s) => isRecurringIncomeSource(s))
+    .reduce((acc, s) => acc + s.monthlyAmount, 0);
+  const baseRecurringIncome =
+    recurringIncomePerMonth > 0 ? recurringIncomePerMonth : state.user.monthlyAllowance || 0;
+
+  const oneOffIncomeInSemester = state.incomeSources
+    .filter((s) => {
+      if (isRecurringIncomeSource(s)) return false;
+      if (s.dateKey && /^\d{4}-\d{2}-\d{2}$/.test(s.dateKey)) {
+        return s.dateKey >= startKey && s.dateKey <= endKey;
+      }
+      const startMonth = startKey.slice(0, 7);
+      const endMonth = endKey.slice(0, 7);
+      return s.monthKey >= startMonth && s.monthKey <= endMonth;
+    })
+    .reduce((acc, s) => acc + s.monthlyAmount, 0);
+
+  const totalIncome = roundMoney(baseRecurringIncome * monthsCovered + oneOffIncomeInSemester);
+
+  const semesterExpenses = state.expenses.filter((exp) => {
+    const key = resolveExpenseDateKey(exp);
+    return key >= startKey && key <= endKey;
+  });
+  const totalSpent = roundMoney(semesterExpenses.reduce((acc, e) => acc + e.amount, 0));
+
+  const monthlyCommitments = state.commitments.reduce((acc, c) => acc + c.amount, 0);
+  const totalCommitments = roundMoney(monthlyCommitments * monthsCovered);
+  const netCashFlow = roundMoney(totalIncome - totalCommitments - totalSpent);
+
+  const budgetAmount = roundMoney(Math.max(0, semester.budgetAmount));
+  const remainingBudget = roundMoney(budgetAmount - totalSpent);
+  const budgetUsedPct =
+    budgetAmount > 0 ? Math.min(999, Math.round((totalSpent / budgetAmount) * 100)) : 0;
+
+  const semesterReminders = state.academicReminders.filter(
+    (r) => r.status === 'pending' && r.dueDateKey >= startKey && r.dueDateKey <= endKey,
+  );
+  const pendingRemindersCount = semesterReminders.length;
+  const overdueRemindersCount = semesterReminders.filter((r) => r.dueDateKey < todayKey).length;
+  const pendingRemindersTotal = roundMoney(
+    semesterReminders.reduce((acc, r) => acc + (r.amount || 0), 0),
+  );
+
+  const activeDebts = debts.filter((d) => d.status === 'active' || d.status === 'partially_paid');
+  const activeDebtOwed = roundMoney(
+    activeDebts
+      .filter((d) => d.direction === 'owed')
+      .reduce((acc, d) => acc + Math.max(0, d.remainingAmount), 0),
+  );
+  const activeDebtLent = roundMoney(
+    activeDebts
+      .filter((d) => d.direction === 'lent')
+      .reduce((acc, d) => acc + Math.max(0, d.remainingAmount), 0),
+  );
+
+  return {
+    semester,
+    monthsCovered,
+    totalDays,
+    daysElapsed,
+    daysLeft,
+    progressPct,
+    totalIncome,
+    totalSpent,
+    totalCommitments,
+    netCashFlow,
+    budgetAmount,
+    remainingBudget,
+    budgetUsedPct,
+    expenseCount: semesterExpenses.length,
+    pendingRemindersCount,
+    overdueRemindersCount,
+    pendingRemindersTotal,
+    activeDebtOwed,
+    activeDebtLent,
+  };
+}
+
+export interface UpcomingPaymentItem {
+  id: string;
+  source: 'reminder' | 'recurring' | 'debt' | 'settlement';
+  title: string;
+  subtitle: string;
+  amount: number;
+  dueDateKey: string;
+  daysUntil: number;
+  isOverdue: boolean;
+  reminderCategory?: AcademicReminderCategory;
+  debtDirection?: 'owed' | 'lent';
+  sourceId: string;
+}
+
+export function computeUpcomingPayments(
+  state: AppState,
+  debts: ReadonlyArray<DebtRecord> = [],
+  now: Date = new Date(),
+  windowDays = 21,
+): UpcomingPaymentItem[] {
+  const todayKey = getMalaysiaDateParts(now).dateKey;
+  const maxDateKey = addDaysToDateKey(todayKey, Math.max(1, windowDays));
+  const items: UpcomingPaymentItem[] = [];
+
+  for (const r of state.academicReminders) {
+    if (r.status === 'completed') continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.dueDateKey)) continue;
+    if (r.dueDateKey > maxDateKey) continue;
+    const daysUntil = diffDateKeys(todayKey, r.dueDateKey);
+    items.push({
+      id: `rem:${r.id}`,
+      source: 'reminder',
+      title: r.title,
+      subtitle: r.notes || r.category,
+      amount: roundMoney(r.amount || 0),
+      dueDateKey: r.dueDateKey,
+      daysUntil,
+      isOverdue: daysUntil < 0,
+      reminderCategory: r.category,
+      sourceId: r.id,
+    });
+  }
+
+  for (const rec of state.recurringItems) {
+    if (!rec.active || rec.kind !== 'expense') continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(rec.nextDueDateKey)) continue;
+    if (rec.nextDueDateKey > maxDateKey) continue;
+    const daysUntil = diffDateKeys(todayKey, rec.nextDueDateKey);
+    items.push({
+      id: `rec:${rec.id}`,
+      source: 'recurring',
+      title: rec.title,
+      subtitle: rec.category,
+      amount: roundMoney(rec.amount || 0),
+      dueDateKey: rec.nextDueDateKey,
+      daysUntil,
+      isOverdue: daysUntil < 0,
+      sourceId: rec.id,
+    });
+  }
+
+  for (const d of debts) {
+    if (d.status !== 'active' && d.status !== 'partially_paid') continue;
+    if (d.remainingAmount <= 0) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.dueDateKey)) continue;
+    if (d.dueDateKey > maxDateKey) continue;
+    const daysUntil = diffDateKeys(todayKey, d.dueDateKey);
+    items.push({
+      id: `debt:${d.id}`,
+      source: 'debt',
+      title: d.title || d.counterpartyName,
+      subtitle: d.counterpartyName,
+      amount: roundMoney(d.remainingAmount),
+      dueDateKey: d.dueDateKey,
+      daysUntil,
+      isOverdue: daysUntil < 0,
+      debtDirection: d.direction,
+      sourceId: d.id,
+    });
+  }
+
+  for (const s of state.settlements) {
+    if (s.status === 'settled' || s.amount <= 0) continue;
+    const dateKey =
+      s.dateKey && /^\d{4}-\d{2}-\d{2}$/.test(s.dateKey) ? s.dateKey : todayKey;
+    const daysUntil = diffDateKeys(todayKey, dateKey);
+    items.push({
+      id: `set:${s.id}`,
+      source: 'settlement',
+      title: s.description || `${s.fromName} -> ${s.toName}`,
+      subtitle: `${s.fromName} -> ${s.toName}`,
+      amount: roundMoney(s.amount),
+      dueDateKey: dateKey,
+      daysUntil,
+      isOverdue: daysUntil < 0,
+      sourceId: s.id,
+    });
+  }
+
+  return items.sort((a, b) => {
+    if (a.isOverdue !== b.isOverdue) return a.isOverdue ? -1 : 1;
+    if (a.dueDateKey !== b.dueDateKey) return a.dueDateKey.localeCompare(b.dueDateKey);
+    return b.amount - a.amount;
+  });
 }
 
 // ---------------- CSV & Excel (.xlsx) Export ----------------
@@ -1999,6 +2611,9 @@ export function buildFullUserDataExport(
       lang: state.lang,
       theme: state.user.theme,
       reminderPrefs: state.user.reminderPrefs,
+      weeklyBudgetTarget: state.user.weeklyBudgetTarget ?? 0,
+      budgetAlertThresholdPct: state.user.budgetAlertThresholdPct ?? 80,
+      activeSemesterId: state.user.activeSemesterId ?? '',
     },
     budgetSummary: {
       savingsGoal: state.savingsGoal,
@@ -2011,6 +2626,8 @@ export function buildFullUserDataExport(
     commitments: state.commitments,
     recurringItems: state.recurringItems,
     savingsGoals: state.savingsGoals,
+    semesters: state.semesters,
+    academicReminders: state.academicReminders,
     groups: state.groups,
     groupBills: state.groupBills,
     settlements: state.settlements,
