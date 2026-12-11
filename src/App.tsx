@@ -1,11 +1,13 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { deleteUser, onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { CheckCircle2, Loader2, RotateCcw } from 'lucide-react';
+import { App as CapApp } from '@capacitor/app';
 import { aiPost } from './aiClient';
 import { AiAssistantModal } from './components/AiAssistantModal';
 import { AppShell } from './components/AppShell';
 import { AuthView } from './components/AuthView';
 import { DashboardView } from './components/DashboardView';
+import { ExitConfirmModal } from './components/ExitConfirmModal';
 import { ExpensesView } from './components/ExpensesView';
 import { GuidedTourModal } from './components/GuidedTourModal';
 import { OnboardingModal } from './components/OnboardingModal';
@@ -187,6 +189,7 @@ export default function App() {
   const [aiChatOpen, setAiChatOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const tourCheckedUidRef = useRef<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [undoSnackbar, setUndoSnackbar] = useState<UndoActionState | null>(null);
@@ -203,6 +206,75 @@ export default function App() {
   if (firestoreError) {
     throw firestoreError;
   }
+
+  // Capacitor Android Hardware Back Button Handler
+
+  // Capacitor Android Hardware Back Button Handler
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const quickAddOpenRef = useRef(quickAddOpen);
+  quickAddOpenRef.current = quickAddOpen;
+  const scannerOpenRef = useRef(scannerOpen);
+  scannerOpenRef.current = scannerOpen;
+  const aiChatOpenRef = useRef(aiChatOpen);
+  aiChatOpenRef.current = aiChatOpen;
+  const tourOpenRef = useRef(tourOpen);
+  tourOpenRef.current = tourOpen;
+  const showOnboardingRef = useRef(false);
+  showOnboardingRef.current = !state.user.onboardingCompleted && !onboardingDismissed;
+  const exitConfirmOpenRef = useRef(exitConfirmOpen);
+  exitConfirmOpenRef.current = exitConfirmOpen;
+
+  useEffect(() => {
+    let handle: { remove: () => void } | null = null;
+    try {
+      void CapApp.addListener('backButton', () => {
+        // 1. If any modal is open, close the topmost modal first
+        if (exitConfirmOpenRef.current) {
+          setExitConfirmOpen(false);
+          return;
+        }
+        if (quickAddOpenRef.current) {
+          setQuickAddOpen(false);
+          return;
+        }
+        if (scannerOpenRef.current) {
+          setScannerOpen(false);
+          return;
+        }
+        if (aiChatOpenRef.current) {
+          setAiChatOpen(false);
+          return;
+        }
+        if (tourOpenRef.current) {
+          setTourOpen(false);
+          return;
+        }
+        if (showOnboardingRef.current) {
+          return; // prevent bypassing mandatory onboarding via back button
+        }
+
+        // 2. If on secondary tab / view, return to Dashboard
+        if (activeTabRef.current !== 'dashboard') {
+          setActiveTab('dashboard');
+          return;
+        }
+
+        // 3. If on Main Lobby / Dashboard, show exit confirmation dialog
+        setExitConfirmOpen(true);
+      }).then((listener) => {
+        handle = listener;
+      });
+    } catch {
+      // Running in browser where capacitor app plugin might not be native
+    }
+
+    return () => {
+      if (handle) {
+        handle.remove();
+      }
+    };
+  }, []);
 
   // Keep "today" correct: re-check when the app wakes up (phones suspend timers while asleep),
   // on window focus, and every minute, plus an exact timer for Malaysia midnight.
@@ -623,6 +695,13 @@ export default function App() {
     }
   };
 
+  const hasSavedRecords =
+    state.incomeSources.length > 0 ||
+    state.expenses.length > 0 ||
+    state.groups.length > 0 ||
+    state.savingsGoals.length > 0 ||
+    state.commitments.length > 0;
+
   const isDataHydrated =
     Boolean(firebaseUid) &&
     state.profileLoaded &&
@@ -630,13 +709,6 @@ export default function App() {
     hydratedCollections.categories &&
     hydratedCollections.expenses &&
     hydratedCollections.income;
-
-  const hasSavedRecords =
-    state.incomeSources.length > 0 ||
-    state.expenses.length > 0 ||
-    state.groups.length > 0 ||
-    state.savingsGoals.length > 0 ||
-    state.commitments.length > 0;
 
   // Onboarding & First-run 4-step Guided Tour (never re-triggers for returning users)
   const showOnboarding =
@@ -2194,6 +2266,16 @@ export default function App() {
           setSplitWizardDraft(draft);
           setActiveTab('groups');
           setSplitWizardOpen(true);
+        }}
+      />
+
+      <ExitConfirmModal
+        isOpen={exitConfirmOpen}
+        lang={state.lang}
+        onCancel={() => setExitConfirmOpen(false)}
+        onConfirmExit={() => {
+          setExitConfirmOpen(false);
+          void CapApp.exitApp();
         }}
       />
 
