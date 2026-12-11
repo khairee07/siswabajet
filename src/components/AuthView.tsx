@@ -23,6 +23,7 @@ import { auth, googleProvider, setPendingSignupName } from '../firebase';
 import { t } from '../i18n';
 import type { Language } from '../types';
 import { LegalDocsView, type LegalTab } from './LegalDocsView';
+import { useAndroidBackHandler } from '../utils/androidBack';
 
 interface AuthViewProps {
   lang: Language;
@@ -89,6 +90,11 @@ export const AuthView: React.FC<AuthViewProps> = ({ lang, onToggleLang }) => {
   const [loading, setLoading] = useState(false);
   const [legalPage, setLegalPage] = useState<LegalTab | null>(null);
   const [feedback, setFeedback] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
+
+  useAndroidBackHandler(Boolean(legalPage), () => {
+    setLegalPage(null);
+    return true;
+  });
 
   const handleGoogleSignIn = async () => {
     setFeedback(null);

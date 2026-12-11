@@ -46,6 +46,7 @@ import type { Language } from '../types';
 import { DebtDetailSheet } from './DebtDetailSheet';
 import { DebtFormSheet } from './DebtFormSheet';
 import { DebtPaymentSheet } from './DebtPaymentSheet';
+import { useAndroidBackHandler } from '../utils/androidBack';
 
 interface DebtsViewProps {
   lang: Language;
@@ -111,6 +112,25 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
   const [paymentTargetId, setPaymentTargetId] = useState<string | null>(null);
   const [paymentPrefillAmount, setPaymentPrefillAmount] = useState<number | undefined>(undefined);
   const [detailTargetId, setDetailTargetId] = useState<string | null>(null);
+
+  useAndroidBackHandler(Boolean(confirmDeleteCardId), () => {
+    if (!deletingId) setConfirmDeleteCardId(null);
+    return true;
+  });
+  useAndroidBackHandler(formOpen, () => {
+    setFormOpen(false);
+    setEditingDebt(null);
+    return true;
+  });
+  useAndroidBackHandler(Boolean(paymentTargetId), () => {
+    setPaymentTargetId(null);
+    setPaymentPrefillAmount(undefined);
+    return true;
+  });
+  useAndroidBackHandler(Boolean(detailTargetId), () => {
+    setDetailTargetId(null);
+    return true;
+  });
 
   const summary = useMemo(() => computeDebtPortfolioSummary(debts), [debts]);
   const analytics = useMemo(() => computeDebtAnalytics(debts, lang), [debts, lang]);

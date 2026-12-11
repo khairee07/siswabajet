@@ -28,6 +28,7 @@ import {
 } from '../store';
 import type { CategoryBudget, Expense, Language, PaymentMethod } from '../types';
 import { CategoryIcon } from './CategoryIcon';
+import { useAndroidBackHandler } from '../utils/androidBack';
 
 type PeriodMode = 'day' | 'week' | 'month' | 'year';
 
@@ -76,6 +77,11 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
   const [maxAmount, setMaxAmount] = useState('');
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [confirmDeleteExp, setConfirmDeleteExp] = useState<Expense | null>(null);
+
+  useAndroidBackHandler(Boolean(confirmDeleteExp), () => {
+    setConfirmDeleteExp(null);
+    return true;
+  });
 
   // Mobile touch swipe-to-delete state
   const [swipeState, setSwipeState] = useState<{ id: string; offsetX: number } | null>(null);

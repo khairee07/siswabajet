@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Download, Share, Smartphone, Wifi, WifiOff, X } from 'lucide-react';
 import type { Language } from '../types';
+import { useAndroidBackHandler } from '../utils/androidBack';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -123,6 +124,11 @@ export const PWAInstallButton: React.FC<{ lang: Language; compact?: boolean }> =
 }) => {
   const { canPromptNatively, isIOS, isInstalled, promptInstall } = usePWAInstall();
   const [showInstructions, setShowInstructions] = useState(false);
+
+  useAndroidBackHandler(showInstructions, () => {
+    setShowInstructions(false);
+    return true;
+  });
 
   if (isInstalled) return null;
 

@@ -14,6 +14,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import type { Language, UserProfile } from '../types';
+import { useAndroidBackHandler } from '../utils/androidBack';
 
 interface ProfilePhotoViewerModalProps {
   isOpen: boolean;
@@ -38,6 +39,7 @@ export const ProfilePhotoViewerModal: React.FC<ProfilePhotoViewerModalProps> = (
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [rotation, setRotation] = useState<number>(0);
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [confirmingRemove, setConfirmingRemove] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -70,8 +72,22 @@ export const ProfilePhotoViewerModal: React.FC<ProfilePhotoViewerModalProps> = (
       setRotation(0);
       setError(null);
       setIsSaving(false);
+      setConfirmingRemove(false);
     }
   }, [isOpen]);
+
+  useAndroidBackHandler(isOpen, () => {
+    if (confirmingRemove) {
+      setConfirmingRemove(false);
+      return true;
+    }
+    if (mode === 'crop') {
+      setMode('view');
+      return true;
+    }
+    onClose();
+    return true;
+  });
 
   const userInitials = user.name
     .split(' ')
@@ -132,20 +148,15 @@ export const ProfilePhotoViewerModal: React.FC<ProfilePhotoViewerModalProps> = (
     setMode('crop');
   };
 
-  // Remove photo
+  // Remove photo (confirmed inline without window.confirm)
   const handleRemovePhoto = async () => {
-    const confirmMsg =
-      lang === 'bm'
-        ? 'Adakah anda pasti mahu memadam foto profil ini?'
-        : 'Are you sure you want to remove your profile photo?';
-    if (!window.confirm(confirmMsg)) return;
-
     setIsSaving(true);
     try {
       await onUpdateAvatar('');
       onShowToast?.(
         lang === 'bm' ? 'Foto profil berjaya dipadam' : 'Profile photo removed',
       );
+      setConfirmingRemove(false);
       onClose();
     } catch {
       setError(
@@ -302,7 +313,7 @@ export const ProfilePhotoViewerModal: React.FC<ProfilePhotoViewerModalProps> = (
       role="dialog"
       aria-modal="true"
       aria-label={lang === 'bm' ? 'Foto Profil' : 'Profile Photo'}
-      className="fixed inset-0 z-50 bg-black/92 backdrop-blur-md flex flex-col justify-between p-3 sm:p-6 select-none animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 bg-black/92 backdrop-blur-md flex flex-col justify-between px-3 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] select-none animate-in fade-in duration-200"
     >
       {/* Hidden File Input */}
       <input
@@ -559,65 +570,94 @@ export const ProfilePhotoViewerModal: React.FC<ProfilePhotoViewerModalProps> = (
       {/* BOTTOM ACTION BAR */}
       <footer className="w-full max-w-xl mx-auto py-2 border-t border-white/15 z-10 shrink-0">
         {mode === 'view' ? (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {/* Upload / Change Photo */}
-            <button
-              type="button"
-              disabled={isSaving}
-              onClick={() => fileInputRef.current?.click()}
-              className="min-h-[48px] px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center justify-center gap-2 active:scale-95 transition-all shadow-sm"
-            >
-              <Camera size={16} />
-              <span>
-                {user.avatarUrl
-                  ? lang === 'bm'
-                    ? 'Tukar Foto'
-                    : 'Change Photo'
-                  : lang === 'bm'
-                    ? 'Muat Naik Foto'
-                    : 'Upload Photo'}
-              </span>
-            </button>
-
-            {/* Crop / Adjust Existing Photo */}
-            {user.avatarUrl && (
+          confirmingRemove ? (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-2xl bg-rose-500/15 border border-rose-400/35">
+              <p className="text-xs font-semibold text-white">
+                {lang === 'bm'
+                  ? 'Padam foto profil ini?'
+                  : 'Remove this profile photo?'}
+              </p>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => setConfirmingRemove(false)}
+                  className="min-h-[44px] px-4 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold active:scale-95 transition-all"
+                >
+                  {lang === 'bm' ? 'Batal' : 'Cancel'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={handleRemovePhoto}
+                  className="min-h-[44px] px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold inline-flex items-center gap-1.5 active:scale-95 transition-all disabled:opacity-50"
+                >
+                  {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                  <span>{lang === 'bm' ? 'Ya, Padam' : 'Remove'}</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {/* Upload / Change Photo */}
               <button
                 type="button"
                 disabled={isSaving}
-                onClick={handleCropExisting}
+                onClick={() => fileInputRef.current?.click()}
                 className="min-h-[48px] px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center justify-center gap-2 active:scale-95 transition-all shadow-sm"
               >
-                <Crop size={16} />
-                <span>{lang === 'bm' ? 'Laraskan' : 'Crop Photo'}</span>
+                <Camera size={16} />
+                <span>
+                  {user.avatarUrl
+                    ? lang === 'bm'
+                      ? 'Tukar Foto'
+                      : 'Change Photo'
+                    : lang === 'bm'
+                      ? 'Muat Naik Foto'
+                      : 'Upload Photo'}
+                </span>
               </button>
-            )}
 
-            {/* Remove Photo */}
-            {user.avatarUrl && (
+              {/* Crop / Adjust Existing Photo */}
+              {user.avatarUrl && (
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={handleCropExisting}
+                  className="min-h-[48px] px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center justify-center gap-2 active:scale-95 transition-all shadow-sm"
+                >
+                  <Crop size={16} />
+                  <span>{lang === 'bm' ? 'Laraskan' : 'Crop Photo'}</span>
+                </button>
+              )}
+
+              {/* Remove Photo */}
+              {user.avatarUrl && (
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => setConfirmingRemove(true)}
+                  className="min-h-[48px] px-3 rounded-xl bg-rose-500/25 hover:bg-rose-500/35 text-rose-300 text-xs font-bold inline-flex items-center justify-center gap-2 active:scale-95 transition-all"
+                >
+                  {isSaving ? (
+                    <Loader2 size={16} className="animate-spin" />
+                  ) : (
+                    <Trash2 size={16} />
+                  )}
+                  <span>{lang === 'bm' ? 'Padam Foto' : 'Remove'}</span>
+                </button>
+              )}
+
+              {/* Close */}
               <button
                 type="button"
-                disabled={isSaving}
-                onClick={handleRemovePhoto}
-                className="min-h-[48px] px-3 rounded-xl bg-rose-500/25 hover:bg-rose-500/35 text-rose-300 text-xs font-bold inline-flex items-center justify-center gap-2 active:scale-95 transition-all"
+                onClick={onClose}
+                className="min-h-[48px] px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white/80 text-xs font-semibold inline-flex items-center justify-center gap-1 active:scale-95 transition-all"
               >
-                {isSaving ? (
-                  <Loader2 size={16} className="animate-spin" />
-                ) : (
-                  <Trash2 size={16} />
-                )}
-                <span>{lang === 'bm' ? 'Padam Foto' : 'Remove'}</span>
+                <span>{lang === 'bm' ? 'Tutup' : 'Close'}</span>
               </button>
-            )}
-
-            {/* Close */}
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[48px] px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white/80 text-xs font-semibold inline-flex items-center justify-center gap-1 active:scale-95 transition-all"
-            >
-              <span>{lang === 'bm' ? 'Tutup' : 'Close'}</span>
-            </button>
-          </div>
+            </div>
+          )
         ) : (
           <div className="flex items-center justify-between gap-3">
             <button

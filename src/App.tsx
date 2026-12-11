@@ -8,6 +8,7 @@ import { AppShell } from './components/AppShell';
 import { AuthView } from './components/AuthView';
 import { DashboardView } from './components/DashboardView';
 import { ExitConfirmModal } from './components/ExitConfirmModal';
+import { ProfilePhotoViewerModal } from './components/ProfilePhotoViewerModal';
 import { SplashScreen } from './components/SplashScreen';
 import { ExpensesView } from './components/ExpensesView';
 import { GuidedTourModal } from './components/GuidedTourModal';
@@ -16,6 +17,7 @@ import { QuickAddModal } from './components/QuickAddModal';
 import { ReceiptScannerModal } from './components/ReceiptScannerModal';
 import type { BudgetPlanExternalIntent } from './components/BudgetPlanView';
 import type { SplitBillDraft } from './components/SplitBillWizard';
+import { dispatchTopAndroidBackHandler } from './utils/androidBack';
 import { auth, consumePendingSignupName } from './firebase';
 import {
   bootstrapUserFirestore,
@@ -190,6 +192,7 @@ export default function App() {
   const [aiChatOpen, setAiChatOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
+  const [photoViewerOpen, setPhotoViewerOpen] = useState(false);
   const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [splashScreenVisible, setSplashScreenVisible] = useState(true);
   const tourCheckedUidRef = useRef<string | null>(null);
@@ -210,8 +213,6 @@ export default function App() {
   }
 
   // Capacitor Android Hardware Back Button Handler
-
-  // Capacitor Android Hardware Back Button Handler
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
   const quickAddOpenRef = useRef(quickAddOpen);
@@ -222,8 +223,15 @@ export default function App() {
   aiChatOpenRef.current = aiChatOpen;
   const tourOpenRef = useRef(tourOpen);
   tourOpenRef.current = tourOpen;
+  const photoViewerOpenRef = useRef(photoViewerOpen);
+  photoViewerOpenRef.current = photoViewerOpen;
+  const splitWizardOpenRef = useRef(splitWizardOpen);
+  splitWizardOpenRef.current = splitWizardOpen;
+  const authReadyRef = useRef(authReady);
+  authReadyRef.current = authReady;
+  const isAuthenticatedRef = useRef(false);
+  isAuthenticatedRef.current = Boolean(firebaseUser && state.isAuthenticated);
   const showOnboardingRef = useRef(false);
-  showOnboardingRef.current = !state.user.onboardingCompleted && !onboardingDismissed;
   const exitConfirmOpenRef = useRef(exitConfirmOpen);
   exitConfirmOpenRef.current = exitConfirmOpen;
 
@@ -231,9 +239,18 @@ export default function App() {
     let handle: { remove: () => void } | null = null;
     try {
       void CapApp.addListener('backButton', () => {
-        // 1. If any modal is open, close the topmost modal first
+        // 1. Exit confirmation dialog closes first if open
         if (exitConfirmOpenRef.current) {
           setExitConfirmOpen(false);
+          return;
+        }
+        // 2. Any registered sheet/modal/popover in the LIFO stack closes next
+        if (dispatchTopAndroidBackHandler()) {
+          return;
+        }
+        // 3. App-level modals managed in App.tsx
+        if (photoViewerOpenRef.current) {
+          setPhotoViewerOpen(false);
           return;
         }
         if (quickAddOpenRef.current) {
@@ -252,17 +269,27 @@ export default function App() {
           setTourOpen(false);
           return;
         }
+        if (!authReadyRef.current) {
+          return;
+        }
+        if (!isAuthenticatedRef.current) {
+          setExitConfirmOpen(true);
+          return;
+        }
         if (showOnboardingRef.current) {
           return; // prevent bypassing mandatory onboarding via back button
         }
-
-        // 2. If on secondary tab / view, return to Dashboard
+        // 4. Close split-bill wizard inside Groups before leaving Groups tab
+        if (activeTabRef.current === 'groups' && splitWizardOpenRef.current) {
+          setSplitWizardOpen(false);
+          return;
+        }
+        // 5. If on secondary tab / view, return to Dashboard
         if (activeTabRef.current !== 'dashboard') {
           setActiveTab('dashboard');
           return;
         }
-
-        // 3. If on Main Lobby / Dashboard, show exit confirmation dialog
+        // 6. If on Main Lobby / Dashboard, show exit confirmation dialog
         setExitConfirmOpen(true);
       }).then((listener) => {
         handle = listener;
@@ -319,13 +346,20 @@ export default function App() {
     };
   }, []);
 
-  // Sync dark mode class on <html> and save local preferences
+  // Sync dark mode class on <html>, Android browser/WebView theme-color, and save local preferences
   useEffect(() => {
     const root = document.documentElement;
     if (state.user.theme === 'dark') {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
+    }
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute(
+        'content',
+        state.user.theme === 'dark' ? '#0b1420' : '#00685f',
+      );
     }
     saveLocalPrefs(state.lang, state.user.theme);
   }, [state.lang, state.user.theme]);
@@ -718,6 +752,7 @@ export default function App() {
     !state.user.onboardingCompleted &&
     !onboardingDismissed &&
     !hasSavedRecords;
+  showOnboardingRef.current = showOnboarding;
 
   useEffect(() => {
     if (!firebaseUid) {
@@ -1788,49 +1823,6 @@ export default function App() {
     await signOut(auth);
   };
 
-  if (!authReady) {
-    return (
-      <div className="min-h-dvh ambient-canvas flex flex-col items-center justify-center px-4 py-8 gap-4">
-        <div className="w-full max-w-md space-y-3 animate-pulse">
-          <div className="h-12 rounded-2xl bg-surface-container-high/70" />
-          <div className="h-44 rounded-2xl bg-surface-container-low/80" />
-          <div className="grid grid-cols-2 gap-3">
-            <div className="h-24 rounded-2xl bg-surface-container-low/80" />
-            <div className="h-24 rounded-2xl bg-surface-container-low/80" />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (!firebaseUser || !state.isAuthenticated) {
-    return <AuthView lang={state.lang} onToggleLang={toggleLanguage} />;
-  }
-
-  if (!isDataHydrated) {
-    return (
-      <div className="min-h-dvh ambient-canvas px-4 py-6 flex flex-col gap-4 max-w-3xl mx-auto">
-        <div className="flex items-center justify-between animate-pulse">
-          <div className="space-y-2">
-            <div className="h-5 w-32 rounded-lg bg-surface-container-high/80" />
-            <div className="h-3.5 w-44 rounded-lg bg-surface-container-low" />
-          </div>
-          <div className="w-11 h-11 rounded-xl bg-surface-container-low" />
-        </div>
-        <div className="h-14 rounded-2xl bg-surface-container-low animate-pulse" />
-        <div className="h-52 rounded-2xl bg-surface-container-high/55 animate-pulse" />
-        <div className="grid grid-cols-2 gap-3 animate-pulse">
-          <div className="h-24 rounded-2xl bg-surface-container-low" />
-          <div className="h-24 rounded-2xl bg-surface-container-low" />
-        </div>
-        <div className="flex items-center justify-center gap-2 text-xs font-semibold text-on-surface-variant pt-2">
-          <Loader2 size={15} className="animate-spin text-primary shrink-0" aria-hidden="true" />
-          <span>{state.lang === 'bm' ? 'Memuatkan bajet anda...' : 'Loading your budget...'}</span>
-        </div>
-      </div>
-    );
-  }
-
   let breadcrumbParent: string | undefined;
   let breadcrumbCurrent = t(state.lang, 'nav_dashboard');
   let onBreadcrumbParentClick: (() => void) | undefined;
@@ -1851,6 +1843,513 @@ export default function App() {
     breadcrumbCurrent = t(state.lang, 'income_budget');
   }
 
+  let mainContent: React.ReactNode;
+  if (!authReady) {
+    mainContent = (
+      <div className="min-h-dvh ambient-canvas flex flex-col items-center justify-center px-4 py-8 gap-4">
+        <div className="w-full max-w-md space-y-3 animate-pulse">
+          <div className="h-12 rounded-2xl bg-surface-container-high/70" />
+          <div className="h-44 rounded-2xl bg-surface-container-low/80" />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="h-24 rounded-2xl bg-surface-container-low/80" />
+            <div className="h-24 rounded-2xl bg-surface-container-low/80" />
+          </div>
+        </div>
+      </div>
+    );
+  } else if (!firebaseUser || !state.isAuthenticated) {
+    mainContent = <AuthView lang={state.lang} onToggleLang={toggleLanguage} />;
+  } else if (!isDataHydrated) {
+    mainContent = (
+      <div className="min-h-dvh ambient-canvas px-4 py-6 flex flex-col gap-4 max-w-3xl mx-auto">
+        <div className="flex items-center justify-between animate-pulse">
+          <div className="space-y-2">
+            <div className="h-5 w-32 rounded-lg bg-surface-container-high/80" />
+            <div className="h-3.5 w-44 rounded-lg bg-surface-container-low" />
+          </div>
+          <div className="w-11 h-11 rounded-xl bg-surface-container-low" />
+        </div>
+        <div className="h-14 rounded-2xl bg-surface-container-low animate-pulse" />
+        <div className="h-52 rounded-2xl bg-surface-container-high/55 animate-pulse" />
+        <div className="grid grid-cols-2 gap-3 animate-pulse">
+          <div className="h-24 rounded-2xl bg-surface-container-low" />
+          <div className="h-24 rounded-2xl bg-surface-container-low" />
+        </div>
+        <div className="flex items-center justify-center gap-2 text-xs font-semibold text-on-surface-variant pt-2">
+          <Loader2 size={15} className="animate-spin text-primary shrink-0" aria-hidden="true" />
+          <span>{state.lang === 'bm' ? 'Memuatkan bajet anda...' : 'Loading your budget...'}</span>
+        </div>
+      </div>
+    );
+  } else {
+    mainContent = (
+      <>
+        <AppShell
+          lang={state.lang}
+          now={now}
+          selectedMonthKey={selectedMonthKey}
+          cycleMode={state.user.budgetCycleMode}
+          activeTab={activeTab}
+          breadcrumbCurrent={breadcrumbCurrent}
+          breadcrumbParent={breadcrumbParent}
+          onBreadcrumbParentClick={onBreadcrumbParentClick}
+          onSelectTab={(tab) => {
+            if (tab !== activeTab) {
+              advanceSmartTip();
+            }
+            setActiveTab(tab);
+            if (tab !== 'groups') {
+              setSplitWizardOpen(false);
+            }
+          }}
+          onOpenQuickAdd={() => {
+            setEditingExpense(null);
+            setQuickAddInitialMode('expense');
+            setQuickAddOpen(true);
+          }}
+          onOpenPhotoViewer={() => setPhotoViewerOpen(true)}
+          user={state.user}
+          activeGroup={activeGroup}
+          remainingBalance={metrics.remaining}
+          daysLeft={metrics.daysLeft}
+          daysRemainingAfterToday={metrics.daysRemainingAfterToday}
+          alerts={alerts}
+          debtSummary={debtSummary}
+          smartTip={smartTip}
+          onCycleSmartTip={advanceSmartTip}
+        >
+          <Suspense
+            fallback={
+              <div className="flex flex-col gap-4 animate-pulse" role="status" aria-live="polite">
+                <div className="h-14 rounded-2xl bg-surface-container-low" />
+                <div className="h-44 rounded-2xl bg-surface-container-low" />
+                <div className="h-32 rounded-2xl bg-surface-container-low" />
+                <span className="sr-only">{state.lang === 'bm' ? 'Memuatkan…' : 'Loading…'}</span>
+              </div>
+            }
+          >
+            {activeTab === 'dashboard' && (
+              <DashboardView
+                lang={state.lang}
+                firstName={state.user.firstName}
+                campus={state.user.campus}
+                now={now}
+                todayMonthKey={currentPeriodKey}
+                selectedMonthKey={selectedMonthKey}
+                cycleMode={state.user.budgetCycleMode}
+                paydayDay={state.user.paydayDay}
+                isCurrentMonth={metrics.isCurrentMonth}
+                isPastMonth={metrics.isPastMonth}
+                hasPeriodRecords={metrics.hasPeriodRecords}
+                onboardingCompleted={state.user.onboardingCompleted}
+                budgetLimitsEnabled={state.user.budgetLimitsEnabled}
+                dailySafeToSpendEnabled={state.user.dailySafeToSpendEnabled}
+                carryOverEnabled={state.user.carryOverEnabled}
+                weeklyBudgetTarget={state.user.weeklyBudgetTarget}
+                budgetAlertThresholdPct={state.user.budgetAlertThresholdPct}
+                dailySafeToSpend={metrics.dailySafeToSpend}
+                leftToday={metrics.leftToday}
+                daysInMonth={metrics.daysInMonth}
+                daysElapsed={metrics.daysElapsed}
+                daysLeft={metrics.daysLeft}
+                daysRemainingAfterToday={metrics.daysRemainingAfterToday}
+                monthProgressPct={metrics.monthProgressPct}
+                totalIncome={metrics.totalIncome}
+                totalCommitments={metrics.totalCommitments}
+                totalSpent={metrics.totalSpent}
+                remaining={metrics.remaining}
+                carryOverAmount={metrics.carryOverAmount}
+                totalOwed={metrics.totalOwed}
+                activeGroupCount={state.groups.length}
+                categories={state.categories}
+                categoryTotals={metrics.categoryTotals}
+                savingsGoals={state.savingsGoals}
+                recentExpenses={metrics.monthExpenses}
+                weeklySummary={weeklySummary}
+                alerts={alerts}
+                smartTip={smartTip}
+                semesters={state.semesters}
+                activeSemester={activeSemester}
+                semesterMetrics={semesterMetrics}
+                upcomingPayments={upcomingPayments}
+                onCycleSmartTip={advanceSmartTip}
+                onShiftMonth={(delta) => {
+                  setSelectedMonthKey((prev) => shiftMonthKey(prev, delta));
+                  advanceSmartTip();
+                }}
+                onNavigate={(tab) => {
+                  if (tab !== activeTab) advanceSmartTip();
+                  setActiveTab(tab);
+                }}
+                onOpenQuickAdd={() => {
+                  setEditingExpense(null);
+                  setQuickAddInitialMode('expense');
+                  setQuickAddOpen(true);
+                }}
+                onOpenIncomeAdd={() => {
+                  setEditingExpense(null);
+                  setQuickAddInitialMode('income');
+                  setQuickAddOpen(true);
+                }}
+                onOpenGoalModal={() => {
+                  setSettingsIntent({ tab: 'categories', modal: 'goal', nonce: Date.now() });
+                  setActiveTab('profile');
+                }}
+                onOpenReminderModal={() => {
+                  setSettingsIntent({ tab: 'categories', modal: 'reminder', nonce: Date.now() });
+                  setActiveTab('profile');
+                }}
+                onSaveSavingsGoal={handleSaveSavingsGoal}
+                onSaveReminder={handleSaveReminder}
+                onShowToast={showToast}
+                onToggleReminderDone={handleToggleReminderDone}
+                onSelectSemester={handleSetActiveSemester}
+                onOpenOnboarding={() => setOnboardingDismissed(false)}
+                onBackToCurrentMonth={() => {
+                  setSelectedMonthKey(currentPeriodKey);
+                  advanceSmartTip();
+                }}
+                debtSummary={debtSummary}
+              />
+            )}
+
+            {activeTab === 'expenses' && (
+              <ExpensesView
+                lang={state.lang}
+                now={now}
+                expenses={state.expenses}
+                categories={state.categories}
+                selectedMonthKey={selectedMonthKey}
+                cycleRange={metrics.cycleRange}
+                isPastMonth={metrics.isPastMonth}
+                hasPeriodRecords={metrics.hasPeriodRecords}
+                onBackToCurrentMonth={() => setSelectedMonthKey(currentPeriodKey)}
+                onEditExpense={(exp) => {
+                  setEditingExpense(exp);
+                  setQuickAddInitialMode('expense');
+                  setQuickAddOpen(true);
+                }}
+                onDeleteExpense={handleDeleteExpenseWithUndo}
+                onOpenQuickAdd={() => {
+                  setEditingExpense(null);
+                  setQuickAddInitialMode('expense');
+                  setQuickAddOpen(true);
+                }}
+              />
+            )}
+
+            {activeTab === 'groups' && (
+              <GroupsView
+                lang={state.lang}
+                selectedMonthKey={selectedMonthKey}
+                cycleRange={metrics.cycleRange}
+                groups={state.groups}
+                activeGroupId={state.activeGroupId}
+                groupBills={state.groupBills}
+                settlements={state.settlements}
+                wizardOpen={splitWizardOpen}
+                wizardDraft={splitWizardDraft}
+                onSelectGroup={(groupId) => setState((prev) => ({ ...prev, activeGroupId: groupId }))}
+                onCreateGroup={handleCreateGroup}
+                onDeleteGroup={handleDeleteGroup}
+                onAddMember={handleAddMember}
+                onOpenWizard={() => {
+                  setSplitWizardDraft(null);
+                  setSplitWizardOpen(true);
+                }}
+                onCloseWizard={() => {
+                  setSplitWizardOpen(false);
+                  setSplitWizardDraft(null);
+                }}
+                onRecordPayment={handleRecordPayment}
+                onConfirmSettlement={handleConfirmSettlement}
+                onSaveSplitBill={handleSaveSplitBill}
+                onShowToast={showToast}
+              />
+            )}
+
+            {activeTab === 'debts' && firebaseUid && (
+              <DebtsView
+                lang={state.lang}
+                uid={firebaseUid}
+                accountHolderName={state.user.name}
+                debts={debts}
+                isLoading={debtsLoading}
+                hasMore={debtsHasMore}
+                loadingMore={debtsLoadingMore}
+                onLoadMore={handleLoadMoreDebts}
+                onCreateDebt={handleCreateDebtRecord}
+                onUpdateDebtDetails={handleUpdateDebtDetails}
+                onRecordPayment={handleRecordDebtPayment}
+                onVoidPayment={handleVoidDebtPayment}
+                onArchiveToggle={handleArchiveDebtToggle}
+                onCancelDebt={handleCancelDebtRecord}
+                onDebtUpdated={handleDebtUpdated}
+                onDeleteSettledDebt={handleDeleteSettledDebtRecord}
+                onShowToast={showToast}
+              />
+            )}
+
+            {activeTab === 'insights' && (
+              <InsightsView
+                lang={state.lang}
+                now={now}
+                todayMonthKey={currentPeriodKey}
+                selectedMonthKey={selectedMonthKey}
+                cycleMode={state.user.budgetCycleMode}
+                paydayDay={state.user.paydayDay}
+                cycleRange={metrics.cycleRange}
+                isPastMonth={metrics.isPastMonth}
+                hasPeriodRecords={metrics.hasPeriodRecords}
+                onShiftMonth={(delta) => {
+                  setSelectedMonthKey((prev) => shiftMonthKey(prev, delta));
+                  advanceSmartTip();
+                }}
+                onBackToCurrentMonth={() => {
+                  setSelectedMonthKey(currentPeriodKey);
+                  advanceSmartTip();
+                }}
+                totalIncome={metrics.totalIncome}
+                totalCommitments={metrics.totalCommitments}
+                totalSpent={metrics.totalSpent}
+                dailySafeToSpend={metrics.dailySafeToSpend}
+                dailySafeToSpendEnabled={state.user.dailySafeToSpendEnabled}
+                budgetLimitsEnabled={state.user.budgetLimitsEnabled}
+                budgetAlertThresholdPct={state.user.budgetAlertThresholdPct}
+                incomeSources={state.incomeSources}
+                monthlyAllowance={state.user.monthlyAllowance}
+                commitments={state.commitments}
+                groupBills={state.groupBills}
+                settlements={state.settlements}
+                savingsGoals={state.savingsGoals}
+                semesters={state.semesters}
+                debts={debts}
+                academicReminders={state.academicReminders}
+                userName={state.user.name}
+                campus={state.user.campus}
+                categories={state.categories}
+                categoryTotals={metrics.categoryTotals}
+                expenses={state.expenses}
+                aiTips={state.aiTips}
+                onRefreshAiTips={handleRefreshAiTips}
+                onOpenAiChat={() => setAiChatOpen(true)}
+                onOpenReceiptScanner={() => setScannerOpen(true)}
+                onOpenQuickAdd={() => {
+                  setEditingExpense(null);
+                  setQuickAddInitialMode('expense');
+                  setQuickAddOpen(true);
+                }}
+                onOpenIncomeAdd={() => {
+                  setEditingExpense(null);
+                  setQuickAddInitialMode('income');
+                  setQuickAddOpen(true);
+                }}
+              />
+            )}
+
+            {activeTab === 'profile' && (
+              <BudgetPlanView
+                lang={state.lang}
+                theme={state.user.theme}
+                user={state.user}
+                categories={state.categories}
+                expenses={state.expenses}
+                incomeSources={state.incomeSources}
+                commitments={state.commitments}
+                recurringItems={state.recurringItems}
+                savingsGoals={state.savingsGoals}
+                semesters={state.semesters}
+                academicReminders={state.academicReminders}
+                externalIntent={settingsIntent}
+                onClearExternalIntent={() => setSettingsIntent(null)}
+                onOpenPhotoViewer={() => setPhotoViewerOpen(true)}
+                totalIncome={metrics.totalIncome}
+                totalCommitments={metrics.totalCommitments}
+                netFreeToSpend={metrics.netFreeToSpend}
+                onToggleLang={toggleLanguage}
+                onToggleTheme={toggleTheme}
+                onToggleCarryOver={handleToggleCarryOver}
+                onToggleBudgetLimits={handleToggleBudgetLimits}
+                onToggleDailySafeToSpend={handleToggleDailySafeToSpend}
+                onUpdateBudgetSettings={handleUpdateBudgetSettings}
+                onUpdateBudgetCycle={handleUpdateBudgetCycle}
+                onUpdateReminderPrefs={handleUpdateReminderPrefs}
+                onAddIncome={handleAddIncome}
+                onDeleteIncome={handleDeleteIncome}
+                onSaveCategory={handleSaveCategory}
+                onDeleteCategory={handleDeleteCategory}
+                onUpdateCommitments={handleUpdateCommitments}
+                onSaveRecurring={handleSaveRecurring}
+                onDeleteRecurring={handleDeleteRecurring}
+                onSaveSavingsGoal={handleSaveSavingsGoal}
+                onDeleteSavingsGoal={handleDeleteSavingsGoal}
+                onSaveSemester={handleSaveSemester}
+                onSetActiveSemester={handleSetActiveSemester}
+                onDeleteSemester={handleDeleteSemester}
+                onSaveReminder={handleSaveReminder}
+                onDeleteReminder={handleDeleteReminder}
+                onUpdateProfile={handleUpdateProfile}
+                onUpdateAvatar={handleUpdateAvatar}
+                onDownloadAllData={() => {
+                  downloadFullUserDataJson(state);
+                  showToast(
+                    state.lang === 'bm'
+                      ? 'Semua data anda berjaya dimuat turun (JSON)!'
+                      : 'All your data downloaded (JSON)!',
+                  );
+                }}
+                onStartGuidedTour={() => {
+                  setActiveTab('dashboard');
+                  setTourOpen(true);
+                }}
+                onDeleteAccount={handleDeleteAccount}
+                onSignOut={handleSignOut}
+                onShowToast={showToast}
+              />
+            )}
+          </Suspense>
+        </AppShell>
+
+        {/* Modals */}
+        <OnboardingModal
+          lang={state.lang}
+          isOpen={showOnboarding}
+          initialName={state.user.name}
+          onSkip={handleSkipOnboarding}
+          onComplete={handleCompleteOnboarding}
+        />
+
+        <GuidedTourModal
+          lang={state.lang}
+          isOpen={tourOpen && !showOnboarding}
+          onComplete={handleCompleteGuidedTour}
+          onNavigateTab={(tab) => setActiveTab(tab)}
+        />
+
+        <QuickAddModal
+          lang={state.lang}
+          isOpen={quickAddOpen}
+          categories={state.categories}
+          expenses={state.expenses}
+          editingExpense={editingExpense}
+          initialMode={quickAddInitialMode}
+          defaultDateKey={
+            selectedMonthKey === currentPeriodKey ? todayParts.dateKey : metrics.cycleRange.startDateKey
+          }
+          onClose={() => {
+            setQuickAddOpen(false);
+            setEditingExpense(null);
+          }}
+          onSave={handleSaveExpense}
+          onAddIncome={handleAddIncome}
+          onOpenReceiptScanner={() => {
+            setQuickAddOpen(false);
+            setScannerOpen(true);
+          }}
+        />
+
+        <AiAssistantModal
+          lang={state.lang}
+          isOpen={aiChatOpen}
+          onClose={() => setAiChatOpen(false)}
+          financialContext={{
+            selectedMonthKey,
+            budgetCycleMode: state.user.budgetCycleMode,
+            paydayDay: state.user.paydayDay,
+            cycleRange: `${metrics.cycleRange.startDateKey} to ${metrics.cycleRange.endDateKey}`,
+            monthlyIncome: metrics.totalIncome,
+            commitments: metrics.totalCommitments,
+            savingsGoal: state.savingsGoal,
+            spentThisMonth: metrics.totalSpent,
+            remainingThisMonth: metrics.remaining,
+            dailySafeToSpend: Number(metrics.dailySafeToSpend.toFixed(2)),
+            leftToday: Number(metrics.leftToday.toFixed(2)),
+            daysLeft: metrics.daysLeft,
+            categoryTotals: metrics.categoryTotals,
+            totalOwedInGroups: metrics.totalOwed,
+            weeklyBudgetTarget: state.user.weeklyBudgetTarget ?? 0,
+            budgetAlertThresholdPct: state.user.budgetAlertThresholdPct ?? 80,
+            savingsGoals: state.savingsGoals.map((g) => ({
+              title: g.title,
+              currentAmount: g.currentAmount,
+              targetAmount: g.targetAmount,
+              targetDateKey: g.targetDateKey,
+            })),
+            activeSemester: semesterMetrics
+              ? {
+                  name: semesterMetrics.semester.name,
+                  budgetAmount: semesterMetrics.semester.budgetAmount,
+                  totalSpent: semesterMetrics.totalSpent,
+                  remainingBudget: semesterMetrics.remainingBudget,
+                  netCashFlow: semesterMetrics.netCashFlow,
+                  daysLeft: semesterMetrics.daysLeft,
+                }
+              : null,
+            upcomingReminders: upcomingPayments.slice(0, 5).map((u) => ({
+              title: u.title,
+              amount: u.amount,
+              dueDateKey: u.dueDateKey,
+              daysUntil: u.daysUntil,
+              source: u.source,
+            })),
+            debtSummary,
+          }}
+        />
+
+        <ReceiptScannerModal
+          lang={state.lang}
+          isOpen={scannerOpen}
+          onClose={() => setScannerOpen(false)}
+          onSavePersonalExpense={(payload) => handleSaveExpense(payload)}
+          onSendToSplitWizard={(draft) => {
+            setSplitWizardDraft(draft);
+            setActiveTab('groups');
+            setSplitWizardOpen(true);
+          }}
+        />
+
+        <ProfilePhotoViewerModal
+          isOpen={photoViewerOpen}
+          onClose={() => setPhotoViewerOpen(false)}
+          user={state.user}
+          lang={state.lang}
+          onUpdateAvatar={handleUpdateAvatar}
+          onShowToast={showToast}
+        />
+
+        {/* 5-second Undo Snackbar */}
+        {undoSnackbar && (
+          <div
+            role="status"
+            className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-2rem)] flex items-center gap-3 px-4 py-2.5 rounded-xl bg-inverse-surface text-inverse-on-surface shadow-xl text-xs font-semibold"
+          >
+            <span className="truncate">{undoSnackbar.message}</span>
+            <button
+              type="button"
+              onClick={() => {
+                const fn = undoSnackbar.undo;
+                setUndoSnackbar(null);
+                void fn();
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary text-on-primary font-bold hover:opacity-90 shrink-0"
+            >
+              <RotateCcw size={13} />
+              <span>{t(state.lang, 'undo')}</span>
+            </button>
+          </div>
+        )}
+
+        {/* Toast Notification */}
+        {toastMsg && !undoSnackbar && (
+          <div className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-2rem)] flex items-center gap-2 px-4 py-2.5 rounded-xl bg-inverse-surface text-inverse-on-surface shadow-lg text-xs font-semibold">
+            <CheckCircle2 size={16} className="text-primary-fixed-dim shrink-0" />
+            <span className="truncate">{toastMsg}</span>
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
     <>
       {splashScreenVisible && (
@@ -1860,423 +2359,7 @@ export default function App() {
         />
       )}
 
-      <AppShell
-        lang={state.lang}
-        now={now}
-        selectedMonthKey={selectedMonthKey}
-        cycleMode={state.user.budgetCycleMode}
-        activeTab={activeTab}
-        breadcrumbCurrent={breadcrumbCurrent}
-        breadcrumbParent={breadcrumbParent}
-        onBreadcrumbParentClick={onBreadcrumbParentClick}
-        onSelectTab={(tab) => {
-          if (tab !== activeTab) {
-            advanceSmartTip();
-          }
-          setActiveTab(tab);
-          if (tab !== 'groups') {
-            setSplitWizardOpen(false);
-          }
-        }}
-        onOpenQuickAdd={() => {
-          setEditingExpense(null);
-          setQuickAddInitialMode('expense');
-          setQuickAddOpen(true);
-        }}
-        user={state.user}
-        activeGroup={activeGroup}
-        remainingBalance={metrics.remaining}
-        daysLeft={metrics.daysLeft}
-        daysRemainingAfterToday={metrics.daysRemainingAfterToday}
-        alerts={alerts}
-        debtSummary={debtSummary}
-        smartTip={smartTip}
-        onCycleSmartTip={advanceSmartTip}
-      >
-        <Suspense
-          fallback={
-            <div className="flex flex-col gap-4 animate-pulse" role="status" aria-live="polite">
-              <div className="h-14 rounded-2xl bg-surface-container-low" />
-              <div className="h-44 rounded-2xl bg-surface-container-low" />
-              <div className="h-32 rounded-2xl bg-surface-container-low" />
-              <span className="sr-only">{state.lang === 'bm' ? 'Memuatkan…' : 'Loading…'}</span>
-            </div>
-          }
-        >
-          {activeTab === 'dashboard' && (
-            <DashboardView
-              lang={state.lang}
-              firstName={state.user.firstName}
-              campus={state.user.campus}
-              now={now}
-              todayMonthKey={currentPeriodKey}
-              selectedMonthKey={selectedMonthKey}
-              cycleMode={state.user.budgetCycleMode}
-              paydayDay={state.user.paydayDay}
-              isCurrentMonth={metrics.isCurrentMonth}
-              isPastMonth={metrics.isPastMonth}
-              hasPeriodRecords={metrics.hasPeriodRecords}
-              onboardingCompleted={state.user.onboardingCompleted}
-              budgetLimitsEnabled={state.user.budgetLimitsEnabled}
-              dailySafeToSpendEnabled={state.user.dailySafeToSpendEnabled}
-              carryOverEnabled={state.user.carryOverEnabled}
-              weeklyBudgetTarget={state.user.weeklyBudgetTarget}
-              budgetAlertThresholdPct={state.user.budgetAlertThresholdPct}
-              dailySafeToSpend={metrics.dailySafeToSpend}
-              leftToday={metrics.leftToday}
-              daysInMonth={metrics.daysInMonth}
-              daysElapsed={metrics.daysElapsed}
-              daysLeft={metrics.daysLeft}
-              daysRemainingAfterToday={metrics.daysRemainingAfterToday}
-              monthProgressPct={metrics.monthProgressPct}
-              totalIncome={metrics.totalIncome}
-              totalCommitments={metrics.totalCommitments}
-              totalSpent={metrics.totalSpent}
-              remaining={metrics.remaining}
-              carryOverAmount={metrics.carryOverAmount}
-              totalOwed={metrics.totalOwed}
-              activeGroupCount={state.groups.length}
-              categories={state.categories}
-              categoryTotals={metrics.categoryTotals}
-              savingsGoals={state.savingsGoals}
-              recentExpenses={metrics.monthExpenses}
-              weeklySummary={weeklySummary}
-              alerts={alerts}
-              smartTip={smartTip}
-              semesters={state.semesters}
-              activeSemester={activeSemester}
-              semesterMetrics={semesterMetrics}
-              upcomingPayments={upcomingPayments}
-              onCycleSmartTip={advanceSmartTip}
-              onShiftMonth={(delta) => {
-                setSelectedMonthKey((prev) => shiftMonthKey(prev, delta));
-                advanceSmartTip();
-              }}
-              onNavigate={(tab) => {
-                if (tab !== activeTab) advanceSmartTip();
-                setActiveTab(tab);
-              }}
-              onOpenQuickAdd={() => {
-                setEditingExpense(null);
-                setQuickAddInitialMode('expense');
-                setQuickAddOpen(true);
-              }}
-              onOpenIncomeAdd={() => {
-                setEditingExpense(null);
-                setQuickAddInitialMode('income');
-                setQuickAddOpen(true);
-              }}
-              onOpenGoalModal={() => {
-                setSettingsIntent({ tab: 'budget', modal: 'goal', nonce: Date.now() });
-                setActiveTab('profile');
-              }}
-              onOpenReminderModal={() => {
-                setSettingsIntent({ tab: 'account', modal: 'reminder', nonce: Date.now() });
-                setActiveTab('profile');
-              }}
-              onToggleReminderDone={handleToggleReminderDone}
-              onSelectSemester={handleSetActiveSemester}
-              onOpenOnboarding={() => setOnboardingDismissed(false)}
-              onBackToCurrentMonth={() => {
-                setSelectedMonthKey(currentPeriodKey);
-                advanceSmartTip();
-              }}
-              debtSummary={debtSummary}
-            />
-          )}
-
-          {activeTab === 'expenses' && (
-            <ExpensesView
-              lang={state.lang}
-              now={now}
-              expenses={state.expenses}
-              categories={state.categories}
-              selectedMonthKey={selectedMonthKey}
-              cycleRange={metrics.cycleRange}
-              isPastMonth={metrics.isPastMonth}
-              hasPeriodRecords={metrics.hasPeriodRecords}
-              onBackToCurrentMonth={() => setSelectedMonthKey(currentPeriodKey)}
-              onEditExpense={(exp) => {
-                setEditingExpense(exp);
-                setQuickAddInitialMode('expense');
-                setQuickAddOpen(true);
-              }}
-              onDeleteExpense={handleDeleteExpenseWithUndo}
-              onOpenQuickAdd={() => {
-                setEditingExpense(null);
-                setQuickAddInitialMode('expense');
-                setQuickAddOpen(true);
-              }}
-            />
-          )}
-
-          {activeTab === 'groups' && (
-            <GroupsView
-              lang={state.lang}
-              selectedMonthKey={selectedMonthKey}
-              cycleRange={metrics.cycleRange}
-              groups={state.groups}
-              activeGroupId={state.activeGroupId}
-              groupBills={state.groupBills}
-              settlements={state.settlements}
-              wizardOpen={splitWizardOpen}
-              wizardDraft={splitWizardDraft}
-              onSelectGroup={(groupId) => setState((prev) => ({ ...prev, activeGroupId: groupId }))}
-              onCreateGroup={handleCreateGroup}
-              onDeleteGroup={handleDeleteGroup}
-              onAddMember={handleAddMember}
-              onOpenWizard={() => {
-                setSplitWizardDraft(null);
-                setSplitWizardOpen(true);
-              }}
-              onCloseWizard={() => {
-                setSplitWizardOpen(false);
-                setSplitWizardDraft(null);
-              }}
-              onRecordPayment={handleRecordPayment}
-              onConfirmSettlement={handleConfirmSettlement}
-              onSaveSplitBill={handleSaveSplitBill}
-              onShowToast={showToast}
-            />
-          )}
-
-          {activeTab === 'debts' && firebaseUid && (
-            <DebtsView
-              lang={state.lang}
-              uid={firebaseUid}
-              accountHolderName={state.user.name}
-              debts={debts}
-              isLoading={debtsLoading}
-              hasMore={debtsHasMore}
-              loadingMore={debtsLoadingMore}
-              onLoadMore={handleLoadMoreDebts}
-              onCreateDebt={handleCreateDebtRecord}
-              onUpdateDebtDetails={handleUpdateDebtDetails}
-              onRecordPayment={handleRecordDebtPayment}
-              onVoidPayment={handleVoidDebtPayment}
-              onArchiveToggle={handleArchiveDebtToggle}
-              onCancelDebt={handleCancelDebtRecord}
-              onDebtUpdated={handleDebtUpdated}
-              onDeleteSettledDebt={handleDeleteSettledDebtRecord}
-              onShowToast={showToast}
-            />
-          )}
-
-          {activeTab === 'insights' && (
-            <InsightsView
-              lang={state.lang}
-              now={now}
-              todayMonthKey={currentPeriodKey}
-              selectedMonthKey={selectedMonthKey}
-              cycleMode={state.user.budgetCycleMode}
-              paydayDay={state.user.paydayDay}
-              cycleRange={metrics.cycleRange}
-              isPastMonth={metrics.isPastMonth}
-              hasPeriodRecords={metrics.hasPeriodRecords}
-              onShiftMonth={(delta) => {
-                setSelectedMonthKey((prev) => shiftMonthKey(prev, delta));
-                advanceSmartTip();
-              }}
-              onBackToCurrentMonth={() => {
-                setSelectedMonthKey(currentPeriodKey);
-                advanceSmartTip();
-              }}
-              totalIncome={metrics.totalIncome}
-              totalCommitments={metrics.totalCommitments}
-              totalSpent={metrics.totalSpent}
-              dailySafeToSpend={metrics.dailySafeToSpend}
-              dailySafeToSpendEnabled={state.user.dailySafeToSpendEnabled}
-              budgetLimitsEnabled={state.user.budgetLimitsEnabled}
-              budgetAlertThresholdPct={state.user.budgetAlertThresholdPct}
-              incomeSources={state.incomeSources}
-              monthlyAllowance={state.user.monthlyAllowance}
-              commitments={state.commitments}
-              groupBills={state.groupBills}
-              settlements={state.settlements}
-              savingsGoals={state.savingsGoals}
-              semesters={state.semesters}
-              debts={debts}
-              academicReminders={state.academicReminders}
-              userName={state.user.name}
-              campus={state.user.campus}
-              categories={state.categories}
-              categoryTotals={metrics.categoryTotals}
-              expenses={state.expenses}
-              aiTips={state.aiTips}
-              onRefreshAiTips={handleRefreshAiTips}
-              onOpenAiChat={() => setAiChatOpen(true)}
-              onOpenReceiptScanner={() => setScannerOpen(true)}
-              onOpenQuickAdd={() => {
-                setEditingExpense(null);
-                setQuickAddInitialMode('expense');
-                setQuickAddOpen(true);
-              }}
-              onOpenIncomeAdd={() => {
-                setEditingExpense(null);
-                setQuickAddInitialMode('income');
-                setQuickAddOpen(true);
-              }}
-            />
-          )}
-
-          {activeTab === 'profile' && (
-            <BudgetPlanView
-              lang={state.lang}
-              theme={state.user.theme}
-              user={state.user}
-              categories={state.categories}
-              expenses={state.expenses}
-              incomeSources={state.incomeSources}
-              commitments={state.commitments}
-              recurringItems={state.recurringItems}
-              savingsGoals={state.savingsGoals}
-              semesters={state.semesters}
-              academicReminders={state.academicReminders}
-              externalIntent={settingsIntent}
-              totalIncome={metrics.totalIncome}
-              totalCommitments={metrics.totalCommitments}
-              netFreeToSpend={metrics.netFreeToSpend}
-              onToggleLang={toggleLanguage}
-              onToggleTheme={toggleTheme}
-              onToggleCarryOver={handleToggleCarryOver}
-              onToggleBudgetLimits={handleToggleBudgetLimits}
-              onToggleDailySafeToSpend={handleToggleDailySafeToSpend}
-              onUpdateBudgetSettings={handleUpdateBudgetSettings}
-              onUpdateBudgetCycle={handleUpdateBudgetCycle}
-              onUpdateReminderPrefs={handleUpdateReminderPrefs}
-              onAddIncome={handleAddIncome}
-              onDeleteIncome={handleDeleteIncome}
-              onSaveCategory={handleSaveCategory}
-              onDeleteCategory={handleDeleteCategory}
-              onUpdateCommitments={handleUpdateCommitments}
-              onSaveRecurring={handleSaveRecurring}
-              onDeleteRecurring={handleDeleteRecurring}
-              onSaveSavingsGoal={handleSaveSavingsGoal}
-              onDeleteSavingsGoal={handleDeleteSavingsGoal}
-              onSaveSemester={handleSaveSemester}
-              onSetActiveSemester={handleSetActiveSemester}
-              onDeleteSemester={handleDeleteSemester}
-              onSaveReminder={handleSaveReminder}
-              onDeleteReminder={handleDeleteReminder}
-              onUpdateProfile={handleUpdateProfile}
-              onUpdateAvatar={handleUpdateAvatar}
-              onDownloadAllData={() => {
-                downloadFullUserDataJson(state);
-                showToast(
-                  state.lang === 'bm'
-                    ? 'Semua data anda berjaya dimuat turun (JSON)!'
-                    : 'All your data downloaded (JSON)!',
-                );
-              }}
-              onStartGuidedTour={() => {
-                setActiveTab('dashboard');
-                setTourOpen(true);
-              }}
-              onDeleteAccount={handleDeleteAccount}
-              onSignOut={handleSignOut}
-              onShowToast={showToast}
-            />
-          )}
-        </Suspense>
-      </AppShell>
-
-      {/* Modals */}
-      <OnboardingModal
-        lang={state.lang}
-        isOpen={showOnboarding}
-        initialName={state.user.name}
-        onSkip={handleSkipOnboarding}
-        onComplete={handleCompleteOnboarding}
-      />
-
-      <GuidedTourModal
-        lang={state.lang}
-        isOpen={tourOpen && !showOnboarding}
-        onComplete={handleCompleteGuidedTour}
-        onNavigateTab={(tab) => setActiveTab(tab)}
-      />
-
-      <QuickAddModal
-        lang={state.lang}
-        isOpen={quickAddOpen}
-        categories={state.categories}
-        expenses={state.expenses}
-        editingExpense={editingExpense}
-        initialMode={quickAddInitialMode}
-        defaultDateKey={
-          selectedMonthKey === currentPeriodKey ? todayParts.dateKey : metrics.cycleRange.startDateKey
-        }
-        onClose={() => {
-          setQuickAddOpen(false);
-          setEditingExpense(null);
-        }}
-        onSave={handleSaveExpense}
-        onAddIncome={handleAddIncome}
-        onOpenReceiptScanner={() => {
-          setQuickAddOpen(false);
-          setScannerOpen(true);
-        }}
-      />
-
-      <AiAssistantModal
-        lang={state.lang}
-        isOpen={aiChatOpen}
-        onClose={() => setAiChatOpen(false)}
-        financialContext={{
-          selectedMonthKey,
-          budgetCycleMode: state.user.budgetCycleMode,
-          paydayDay: state.user.paydayDay,
-          cycleRange: `${metrics.cycleRange.startDateKey} to ${metrics.cycleRange.endDateKey}`,
-          monthlyIncome: metrics.totalIncome,
-          commitments: metrics.totalCommitments,
-          savingsGoal: state.savingsGoal,
-          spentThisMonth: metrics.totalSpent,
-          remainingThisMonth: metrics.remaining,
-          dailySafeToSpend: Number(metrics.dailySafeToSpend.toFixed(2)),
-          leftToday: Number(metrics.leftToday.toFixed(2)),
-          daysLeft: metrics.daysLeft,
-          categoryTotals: metrics.categoryTotals,
-          totalOwedInGroups: metrics.totalOwed,
-          weeklyBudgetTarget: state.user.weeklyBudgetTarget ?? 0,
-          budgetAlertThresholdPct: state.user.budgetAlertThresholdPct ?? 80,
-          savingsGoals: state.savingsGoals.map((g) => ({
-            title: g.title,
-            currentAmount: g.currentAmount,
-            targetAmount: g.targetAmount,
-            targetDateKey: g.targetDateKey,
-          })),
-          activeSemester: semesterMetrics
-            ? {
-                name: semesterMetrics.semester.name,
-                budgetAmount: semesterMetrics.semester.budgetAmount,
-                totalSpent: semesterMetrics.totalSpent,
-                remainingBudget: semesterMetrics.remainingBudget,
-                netCashFlow: semesterMetrics.netCashFlow,
-                daysLeft: semesterMetrics.daysLeft,
-              }
-            : null,
-          upcomingReminders: upcomingPayments.slice(0, 5).map((u) => ({
-            title: u.title,
-            amount: u.amount,
-            dueDateKey: u.dueDateKey,
-            daysUntil: u.daysUntil,
-            source: u.source,
-          })),
-          debtSummary,
-        }}
-      />
-
-      <ReceiptScannerModal
-        lang={state.lang}
-        isOpen={scannerOpen}
-        onClose={() => setScannerOpen(false)}
-        onSavePersonalExpense={(payload) => handleSaveExpense(payload)}
-        onSendToSplitWizard={(draft) => {
-          setSplitWizardDraft(draft);
-          setActiveTab('groups');
-          setSplitWizardOpen(true);
-        }}
-      />
+      {mainContent}
 
       <ExitConfirmModal
         isOpen={exitConfirmOpen}
@@ -2287,36 +2370,6 @@ export default function App() {
           void CapApp.exitApp();
         }}
       />
-
-      {/* 5-second Undo Snackbar */}
-      {undoSnackbar && (
-        <div
-          role="status"
-          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-2rem)] flex items-center gap-3 px-4 py-2.5 rounded-xl bg-inverse-surface text-inverse-on-surface shadow-xl text-xs font-semibold"
-        >
-          <span className="truncate">{undoSnackbar.message}</span>
-          <button
-            type="button"
-            onClick={() => {
-              const fn = undoSnackbar.undo;
-              setUndoSnackbar(null);
-              void fn();
-            }}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary text-on-primary font-bold hover:opacity-90 shrink-0"
-          >
-            <RotateCcw size={13} />
-            <span>{t(state.lang, 'undo')}</span>
-          </button>
-        </div>
-      )}
-
-      {/* Toast Notification */}
-      {toastMsg && !undoSnackbar && (
-        <div className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-2rem)] flex items-center gap-2 px-4 py-2.5 rounded-xl bg-inverse-surface text-inverse-on-surface shadow-lg text-xs font-semibold">
-          <CheckCircle2 size={16} className="text-primary-fixed-dim shrink-0" />
-          <span className="truncate">{toastMsg}</span>
-        </div>
-      )}
     </>
   );
 }

@@ -49,6 +49,7 @@ import {
   sanitizeDecimalDraft,
 } from '../store';
 import type { Language } from '../types';
+import { useAndroidBackHandler } from '../utils/androidBack';
 
 interface DebtDetailSheetProps {
   lang: Language;
@@ -125,6 +126,26 @@ export const DebtDetailSheet: React.FC<DebtDetailSheetProps> = ({
   const [voidTarget, setVoidTarget] = useState<DebtPayment | null>(null);
   const [voidReason, setVoidReason] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
+
+  useAndroidBackHandler(statementOpen, () => {
+    setStatementOpen(false);
+    return true;
+  });
+  useAndroidBackHandler(confirmCancelOpen, () => {
+    if (!actionBusy) setConfirmCancelOpen(false);
+    return true;
+  });
+  useAndroidBackHandler(confirmDeleteOpen, () => {
+    if (!actionBusy) setConfirmDeleteOpen(false);
+    return true;
+  });
+  useAndroidBackHandler(Boolean(voidTarget), () => {
+    if (!actionBusy) {
+      setVoidTarget(null);
+      setVoidReason('');
+    }
+    return true;
+  });
 
   const loadAllLedgers = useCallback(async () => {
     if (!uid || !debt) return;

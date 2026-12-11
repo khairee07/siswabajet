@@ -41,6 +41,7 @@ import type {
   SplitGroup,
 } from '../types';
 import { SplitBillWizard, type SplitBillDraft } from './SplitBillWizard';
+import { useAndroidBackHandler } from '../utils/androidBack';
 
 interface GroupsViewProps {
   lang: Language;
@@ -124,6 +125,27 @@ export const GroupsView: React.FC<GroupsViewProps> = ({
   const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<SplitGroup | null>(null);
   const [deletingGroupId, setDeletingGroupId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  useAndroidBackHandler(historyModalOpen, () => {
+    setHistoryModalOpen(false);
+    return true;
+  });
+  useAndroidBackHandler(shareSummaryOpen, () => {
+    setShareSummaryOpen(false);
+    return true;
+  });
+  useAndroidBackHandler(newGroupOpen, () => {
+    setNewGroupOpen(false);
+    return true;
+  });
+  useAndroidBackHandler(addMemberOpen, () => {
+    setAddMemberOpen(false);
+    return true;
+  });
+  useAndroidBackHandler(Boolean(confirmDeleteTarget), () => {
+    if (!deletingGroupId) setConfirmDeleteTarget(null);
+    return true;
+  });
 
   const activeGroup = groups.find((g) => g.id === activeGroupId) ?? groups[0];
 

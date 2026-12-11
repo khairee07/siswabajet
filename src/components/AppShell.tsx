@@ -31,6 +31,7 @@ import type {
   UserProfile,
 } from '../types';
 import { OfflineIndicator } from './PwaHelpers';
+import { useAndroidBackHandler } from '../utils/androidBack';
 
 interface AppShellProps {
   lang: Language;
@@ -102,6 +103,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onBreadcrumbParentClick,
   onSelectTab,
   onOpenQuickAdd,
+  onOpenPhotoViewer,
   user,
   activeGroup,
   remainingBalance,
@@ -114,6 +116,10 @@ export const AppShell: React.FC<AppShellProps> = ({
   children,
 }) => {
   const [alertsOpen, setAlertsOpen] = useState(false);
+  useAndroidBackHandler(alertsOpen, () => {
+    setAlertsOpen(false);
+    return true;
+  });
   const activeTip = smartTip ?? pickSmartMoneyTip({ now, remaining: remainingBalance });
   const calendarDaysRemaining = daysRemainingAfterToday ?? Math.max(0, daysLeft - 1);
 
@@ -251,7 +257,11 @@ export const AppShell: React.FC<AppShellProps> = ({
             </p>
           </div>
         ) : activeTab === 'profile' ? (
-          <div className="glass-card rounded-2xl p-3 flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => onOpenPhotoViewer?.()}
+            className="glass-card rounded-2xl p-3 flex items-center gap-2.5 text-left hover:bg-surface-container/60 active:scale-[0.98] transition-all w-full"
+          >
             {user.avatarUrl ? (
               <img
                 src={user.avatarUrl}
@@ -267,7 +277,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               <p className="text-sm font-semibold text-on-surface truncate">{user.name}</p>
               <p className="text-xs text-on-surface-variant truncate">{displayCampus}</p>
             </div>
-          </div>
+          </button>
         ) : (
           <div className="glass-card rounded-2xl p-4 bg-primary-fixed/25 transition-colors flex flex-col gap-2">
             <button
@@ -377,50 +387,57 @@ export const AppShell: React.FC<AppShellProps> = ({
               </button>
 
               {alertsOpen && (
-                <div className="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+4rem)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 glass-card bg-surface-container-lowest/98 rounded-2xl p-4 shadow-2xl border border-outline-variant/40 z-50 flex flex-col gap-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-on-surface uppercase tracking-wider">
-                      {lang === 'bm' ? 'Peringatan Bajet' : 'Budget Alerts'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setAlertsOpen(false)}
-                      className="min-h-[36px] px-2 text-xs text-primary font-semibold"
-                    >
-                      {lang === 'bm' ? 'Tutup' : 'Close'}
-                    </button>
-                  </div>
-                  {alerts.length === 0 ? (
-                    <p className="text-sm text-on-surface-variant py-2">
-                      {lang === 'bm'
-                        ? 'Semua terkawal! Tiada amaran buat masa ini.'
-                        : 'All clear! No alerts right now.'}
-                    </p>
-                  ) : (
-                    <div className="space-y-2 max-h-64 overflow-y-auto">
-                      {alerts.map((al) => (
-                        <button
-                          key={al.id}
-                          type="button"
-                          onClick={() => {
-                            if (al.actionTab) onSelectTab(al.actionTab);
-                            setAlertsOpen(false);
-                          }}
-                          className={`w-full text-left p-3 rounded-xl border text-xs transition-colors ${
-                            al.tone === 'danger'
-                              ? 'bg-error-container/50 border-danger/30 text-on-surface'
-                              : al.tone === 'warning'
-                                ? 'bg-secondary-fixed/50 border-warning/30 text-on-surface'
-                                : 'bg-surface-container-low border-outline-variant/40 text-on-surface'
-                          }`}
-                        >
-                          <p className="font-bold text-sm">{al.title}</p>
-                          <p className="text-on-surface-variant mt-0.5 leading-snug">{al.message}</p>
-                        </button>
-                      ))}
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    aria-hidden="true"
+                    onClick={() => setAlertsOpen(false)}
+                  />
+                  <div className="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+4rem)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 glass-card bg-surface-container-lowest/98 rounded-2xl p-4 shadow-2xl border border-outline-variant/40 z-50 flex flex-col gap-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-on-surface uppercase tracking-wider">
+                        {lang === 'bm' ? 'Peringatan Bajet' : 'Budget Alerts'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setAlertsOpen(false)}
+                        className="min-h-[40px] px-2.5 text-xs text-primary font-semibold"
+                      >
+                        {lang === 'bm' ? 'Tutup' : 'Close'}
+                      </button>
                     </div>
-                  )}
-                </div>
+                    {alerts.length === 0 ? (
+                      <p className="text-sm text-on-surface-variant py-2">
+                        {lang === 'bm'
+                          ? 'Semua terkawal! Tiada amaran buat masa ini.'
+                          : 'All clear! No alerts right now.'}
+                      </p>
+                    ) : (
+                      <div className="space-y-2 max-h-64 overflow-y-auto">
+                        {alerts.map((al) => (
+                          <button
+                            key={al.id}
+                            type="button"
+                            onClick={() => {
+                              if (al.actionTab) onSelectTab(al.actionTab);
+                              setAlertsOpen(false);
+                            }}
+                            className={`w-full text-left p-3 rounded-xl border text-xs transition-colors ${
+                              al.tone === 'danger'
+                                ? 'bg-error-container/50 border-danger/30 text-on-surface'
+                                : al.tone === 'warning'
+                                  ? 'bg-secondary-fixed/50 border-warning/30 text-on-surface'
+                                  : 'bg-surface-container-low border-outline-variant/40 text-on-surface'
+                            }`}
+                          >
+                            <p className="font-bold text-sm">{al.title}</p>
+                            <p className="text-on-surface-variant mt-0.5 leading-snug">{al.message}</p>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
               )}
             </div>
           </div>
@@ -438,8 +455,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         aria-label={t(lang, 'quick_add')}
         title={t(lang, 'quick_add')}
         onClick={onOpenQuickAdd}
-        style={{ bottom: 'calc(env(safe-area-inset-bottom) + 88px)' }}
-        className="fixed right-4 md:bottom-7 md:right-7 z-40 w-14 h-14 md:w-auto md:px-5 rounded-full bg-primary hover:bg-primary-container text-on-primary shadow-xl flex items-center justify-center gap-2 font-bold text-sm active:scale-95 transition-all"
+        className="fixed bottom-[calc(env(safe-area-inset-bottom)+84px)] right-4 md:bottom-7 md:right-7 z-40 w-14 h-14 md:w-auto md:px-5 rounded-full bg-primary hover:bg-primary-container text-on-primary shadow-xl flex items-center justify-center gap-2 font-bold text-sm active:scale-95 transition-all"
       >
         <Plus size={24} />
         <span className="hidden md:inline">{t(lang, 'quick_add')}</span>

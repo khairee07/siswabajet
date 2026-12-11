@@ -71,6 +71,7 @@ import type {
 } from '../types';
 import { CATEGORY_ICON_OPTIONS, CategoryIcon } from './CategoryIcon';
 import { LegalDocsView, type LegalTab } from './LegalDocsView';
+import { useAndroidBackHandler } from '../utils/androidBack';
 
 export type BudgetPlanExternalIntent = {
   tab?: 'budget' | 'categories' | 'account';
@@ -352,6 +353,51 @@ export const BudgetPlanView: React.FC<BudgetPlanViewProps> = ({
   const [deleteAcctError, setDeleteAcctError] = useState<string | null>(null);
   const [legalTabOpen, setLegalTabOpen] = useState<LegalTab | null>(null);
   const [completedExport, setCompletedExport] = useState<'xlsx' | 'csv' | 'json' | null>(null);
+
+  useAndroidBackHandler(addIncomeOpen, () => {
+    setAddIncomeOpen(false);
+    return true;
+  });
+  useAndroidBackHandler(catModalOpen, () => {
+    setCatModalOpen(false);
+    return true;
+  });
+  useAndroidBackHandler(editCommitmentsOpen, () => {
+    setEditCommitmentsOpen(false);
+    return true;
+  });
+  useAndroidBackHandler(recModalOpen, () => {
+    setRecModalOpen(false);
+    return true;
+  });
+  useAndroidBackHandler(goalModalOpen, () => {
+    setGoalModalOpen(false);
+    return true;
+  });
+  useAndroidBackHandler(Boolean(topUpGoal), () => {
+    setTopUpGoal(null);
+    return true;
+  });
+  useAndroidBackHandler(semModalOpen, () => {
+    setSemModalOpen(false);
+    return true;
+  });
+  useAndroidBackHandler(remModalOpen, () => {
+    setRemModalOpen(false);
+    return true;
+  });
+  useAndroidBackHandler(editProfileOpen, () => {
+    setEditProfileOpen(false);
+    return true;
+  });
+  useAndroidBackHandler(deleteAcctOpen, () => {
+    if (!deletingAcct) setDeleteAcctOpen(false);
+    return true;
+  });
+  useAndroidBackHandler(Boolean(legalTabOpen), () => {
+    setLegalTabOpen(null);
+    return true;
+  });
 
   useEffect(() => {
     if (!externalIntent) return;

@@ -60,6 +60,7 @@ import type {
 } from '../types';
 import { CategoryIcon } from './CategoryIcon';
 import { MonthSelector } from './MonthSelector';
+import { useAndroidBackHandler } from '../utils/androidBack';
 
 interface DashboardViewProps {
   lang: Language;
@@ -207,6 +208,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [remAmount, setRemAmount] = useState('');
   const [remNotes, setRemNotes] = useState('');
   const [remError, setRemError] = useState<string | null>(null);
+
+  useAndroidBackHandler(quickGoalOpen, () => {
+    setQuickGoalOpen(false);
+    return true;
+  });
+  useAndroidBackHandler(quickReminderOpen, () => {
+    setQuickReminderOpen(false);
+    return true;
+  });
 
   const handleSaveGoalSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1584,12 +1594,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <input
                 type="text"
                 required
-                autoFocus
                 maxLength={100}
                 value={goalTitle}
                 onChange={(e) => setGoalTitle(e.target.value)}
                 placeholder={lang === 'bm' ? 'cth: Beli iPad Belajar' : 'e.g. Study Tablet'}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-base sm:text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
 
@@ -1605,7 +1614,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 value={goalTarget}
                 onChange={(e) => setGoalTarget(e.target.value)}
                 placeholder="1000.00"
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-sm font-semibold tabular-nums text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-base sm:text-sm font-semibold tabular-nums text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
 
@@ -1622,7 +1631,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 value={goalCurrent}
                 onChange={(e) => setGoalCurrent(e.target.value)}
                 placeholder="0.00"
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-sm tabular-nums text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-base sm:text-sm tabular-nums text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
 
@@ -1635,7 +1644,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 type="date"
                 value={goalDate}
                 onChange={(e) => setGoalDate(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-base sm:text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
 
@@ -1734,12 +1743,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <input
                 type="text"
                 required
-                autoFocus
                 maxLength={100}
                 value={remTitle}
                 onChange={(e) => setRemTitle(e.target.value)}
                 placeholder={lang === 'bm' ? 'cth: Bayar Sewa Bilik Mei' : 'e.g. Pay May Room Rent'}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-base sm:text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
 
@@ -1751,7 +1759,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <select
                 value={remCategory}
                 onChange={(e) => setRemCategory(e.target.value as AcademicReminderCategory)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-base sm:text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="tuition">{lang === 'bm' ? 'Yuran Pengajian' : 'Tuition'}</option>
                 <option value="hostel">{lang === 'bm' ? 'Kolej / Sewa' : 'Hostel / Rent'}</option>
@@ -1772,7 +1780,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 required
                 value={remDueDate}
                 onChange={(e) => setRemDueDate(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-base sm:text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
 
@@ -1787,7 +1795,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 value={remAmount}
                 onChange={(e) => setRemAmount(e.target.value)}
                 placeholder="0.00"
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-sm tabular-nums text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-base sm:text-sm tabular-nums text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
 
@@ -1802,7 +1810,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 value={remNotes}
                 onChange={(e) => setRemNotes(e.target.value)}
                 placeholder={lang === 'bm' ? 'cth: Bayar melalui portal pelajar' : 'e.g. Pay via student portal'}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full min-h-[44px] px-3.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-base sm:text-sm text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
 
